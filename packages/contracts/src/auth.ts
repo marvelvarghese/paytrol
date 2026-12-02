@@ -82,6 +82,18 @@ export interface BearerResolutionResponse {
 // surface is the provider list, which lets the console render a sign-in button
 // only for providers that are fully configured server-side.
 
+export const SPLITECO_PROVIDER_ID = "spliteco" as const;
+
+export type SplitecoCallbackError =
+  | "app_outdated"
+  | "provider_unavailable"
+  | "missing_code"
+  | "exchange_failed"
+  | "id_token_invalid"
+  | "email_required"
+  | "oauth_failed"
+  | "server_error";
+
 export interface OAuthProviderInfo {
   /** Stable provider id used in the route path, e.g. "github". */
   id: string;

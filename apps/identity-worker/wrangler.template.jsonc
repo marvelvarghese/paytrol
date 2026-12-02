@@ -21,6 +21,7 @@
   "vars": {
     "ENVIRONMENT": "local",
     "DEBUG_DELIVERY": "true",
+    "SPLITECO_ISSUER": "http://localhost:8788",
     "GITHUB_OAUTH_CLIENT_ID": "",
     "GOOGLE_OAUTH_CLIENT_ID": "",
     "OAUTH_REDIRECT_BASE_URL": "http://localhost:8787",
@@ -43,6 +44,7 @@
       "vars": {
         "ENVIRONMENT": "stage",
         "DEBUG_DELIVERY": "true",
+        "SPLITECO_ISSUER": "https://opensplit-api-edge-stage.cookpool.workers.dev",
         "GITHUB_OAUTH_CLIENT_ID": "Ov23liKBsjAqJJsmBavV",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://paytrol-api-edge-stage.cookpool.workers.dev",
@@ -68,6 +70,10 @@
         {
           "binding": "NOTIFICATIONS_WORKER",
           "service": "paytrol-notifications-worker-stage"
+        },
+        {
+          "binding": "SPLITECO_API",
+          "service": "opensplit-api-edge-stage"
         }
       ]
     },
@@ -75,6 +81,7 @@
       "vars": {
         "ENVIRONMENT": "prod",
         "DEBUG_DELIVERY": "false",
+        "SPLITECO_ISSUER": "https://opensplit-api-edge-prod.cookpool.workers.dev",
         "GITHUB_OAUTH_CLIENT_ID": "Ov23lilp2aoyeBDVU8Vc",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://paytrol-api-edge-prod.cookpool.workers.dev",
@@ -100,6 +107,10 @@
         {
           "binding": "NOTIFICATIONS_WORKER",
           "service": "paytrol-notifications-worker-prod"
+        },
+        {
+          "binding": "SPLITECO_API",
+          "service": "opensplit-api-edge-prod"
         }
       ]
     }

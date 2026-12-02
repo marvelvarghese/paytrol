@@ -3,6 +3,8 @@ export interface Env {
   MEMBERSHIP_WORKER?: Fetcher;
   POLICY_WORKER?: Fetcher;
   NOTIFICATIONS_WORKER?: Fetcher;
+  /** Service binding to SplitEco api-edge (avoids Cloudflare 1042 same-account workers.dev fetch). */
+  SPLITECO_API?: Fetcher;
   ENVIRONMENT: string;
   DEBUG_DELIVERY: string;
   // M0 / Solo profile switch. "true" auto-provisions one invisible personal
@@ -31,4 +33,10 @@ export interface Env {
   OAUTH_REDIRECT_BASE_URL?: string;
   /** Comma-separated console origins allowed as post-login redirect targets. */
   OAUTH_ALLOWED_CONSOLE_ORIGINS?: string;
+
+  // --- Sign in with SplitEco (PT1) ---
+  SPLITECO_ISSUER?: string;
+  SPLITECO_CLIENT_ID?: string;
+  SPLITECO_CLIENT_SECRET?: string;
+  SPLITECO_TOKEN_KEY?: string;
 }

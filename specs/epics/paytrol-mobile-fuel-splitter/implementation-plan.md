@@ -5,7 +5,7 @@ request, each pull request landed through the provenance pen (`orun/<KEY>-<slug>
 `Orun-Task:` trailer, manifest block). A milestone is marked ✅ here when its
 "done when" list is true, and recorded in `IMPLEMENTATION-STATUS.md`.
 
-## PT0 — the spec
+## PT0 — the spec ✅
 
 This doc set (`README.md`, `design.md`, `implementation-plan.md`,
 `risks-and-open-questions.md`, `IMPLEMENTATION-STATUS.md`) and
@@ -15,7 +15,7 @@ This doc set (`README.md`, `design.md`, `implementation-plan.md`,
 - the five epic documents and `tasks/PT-1.TaskContract.yaml` are on `main`
 - `task_get PT-1` reads `done` and the epic `paytrol-mobile-fuel-splitter` shows PT0–PT4
 
-## PT1 — SplitEco OIDC sign-in & encrypted token store
+## PT1 — SplitEco OIDC sign-in & encrypted token store ✅
 
 Implement SplitEco OIDC Relying Party authentication in `apps/identity-worker`
 and `apps/api-edge` (matching Cookpool SX-3): D1 migration for `spliteco_links`,

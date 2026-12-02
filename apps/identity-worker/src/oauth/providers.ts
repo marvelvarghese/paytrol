@@ -4,11 +4,12 @@
 // module, register it in `PROVIDERS`, and teach `getConfiguredProvider` how to
 // read its client id/secret from `Env`. The handlers and service stay generic.
 
-import type { OAuthProviderInfo } from "@saas/contracts/auth";
+import { SPLITECO_PROVIDER_ID, type OAuthProviderInfo } from "@saas/contracts/auth";
 import type { Env } from "../env.js";
 import { getRedirectBaseOrigin, getStateSecret } from "./config.js";
 import { githubProvider } from "./github.js";
 import { googleProvider } from "./google.js";
+import { getSplitecoConfig } from "../spliteco/oidc.js";
 
 /** A stable, provider-scoped subject + the profile facts we trust. */
 export interface OAuthIdentity {
@@ -77,6 +78,18 @@ export function oauthRuntimeReady(env: Env): boolean {
   return getStateSecret(env) !== null && getRedirectBaseOrigin(env) !== null;
 }
 
+const HEX_KEY_RE = /^[0-9a-fA-F]{64}$/;
+
+/** Is Sign in with SplitEco fully configured (issuer, client credentials, token key, OAuth runtime)? */
+export function splitecoReady(env: Env): boolean {
+  return (
+    oauthRuntimeReady(env) &&
+    getSplitecoConfig(env) !== null &&
+    typeof env.SPLITECO_TOKEN_KEY === "string" &&
+    HEX_KEY_RE.test(env.SPLITECO_TOKEN_KEY)
+  );
+}
+
 /**
  * The providers that are fully wired (credentials + runtime config). The
  * console renders a sign-in button only for these.
@@ -84,6 +97,9 @@ export function oauthRuntimeReady(env: Env): boolean {
 export function listEnabledProviderInfos(env: Env): OAuthProviderInfo[] {
   if (!oauthRuntimeReady(env)) return [];
   const infos: OAuthProviderInfo[] = [];
+  if (splitecoReady(env)) {
+    infos.push({ id: SPLITECO_PROVIDER_ID, displayName: "SplitEco" });
+  }
   for (const id of Object.keys(PROVIDERS)) {
     if (getConfiguredProvider(env, id)) {
       const provider = PROVIDERS[id]!;

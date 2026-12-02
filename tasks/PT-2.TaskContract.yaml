@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-2
+spec:
+  goal: Implement SplitEco OIDC sign-in (PKCE + JWKS), AES-256-GCM encrypted token storage, internal token/disconnect/people endpoints, and SPLITECO_API service binding in identity-worker.
+  affects:
+    - tasks/PT-2.TaskContract.yaml
+    - specs/epics/paytrol-mobile-fuel-splitter/**
+    - packages/contracts/**
+    - packages/db/**
+    - apps/identity-worker/**
+    - tests/identity-worker/**
+  doneWhen:
+    - Migration 200_identity_spliteco_links and SplitecoLinksRepository are added to packages/db
+    - SplitEco OIDC PKCE, JWKS verification, AES-256-GCM encryption, token refresh/disconnect, and internal routes pass typecheck and unit tests
+    - SPLITECO_API service binding and SplitEco env/secrets are wired in identity-worker
+  gates: []
