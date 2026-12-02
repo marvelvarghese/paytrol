@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-7
+spec:
+  goal: Register 200_identity_spliteco_links and 210_paytrol_core in packages/db/src/manifest.ts so db-migrate applies them to stage and prod D1.
+  affects:
+    - tasks/PT-7.TaskContract.yaml
+    - packages/db/**
+  doneWhen:
+    - 200_identity_spliteco_links and 210_paytrol_core are in packages/db/src/manifest.ts with verified SHA-256 checksums
+    - db-migrate applies both migrations on stage and prod
+  gates: []
