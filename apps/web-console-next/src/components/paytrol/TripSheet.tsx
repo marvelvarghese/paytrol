@@ -118,10 +118,10 @@ export function TripSheet({
   const handleAddRider = async () => {
     if (!activeGroup || (!newRiderName.trim() && !newRiderEmail.trim())) return;
     try {
-      const updated = await api.addGroupMember(activeGroup.id, {
-        displayName: newRiderName.trim() || undefined,
-        email: newRiderEmail.trim() || undefined,
-      });
+      const payload: { displayName?: string; email?: string } = {};
+      if (newRiderName.trim()) payload.displayName = newRiderName.trim();
+      if (newRiderEmail.trim()) payload.email = newRiderEmail.trim();
+      const updated = await api.addGroupMember(activeGroup.id, payload);
       setNewRiderName("");
       setNewRiderEmail("");
       setAddingRider(false);
