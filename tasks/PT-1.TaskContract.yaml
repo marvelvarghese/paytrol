@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-1
+spec:
+  goal: Land the Paytrol mobile-native fuel splitter grand epic doc set and spec task contract on main.
+  affects:
+    - specs/epics/paytrol-mobile-fuel-splitter/README.md
+    - specs/epics/paytrol-mobile-fuel-splitter/design.md
+    - specs/epics/paytrol-mobile-fuel-splitter/implementation-plan.md
+    - specs/epics/paytrol-mobile-fuel-splitter/risks-and-open-questions.md
+    - specs/epics/paytrol-mobile-fuel-splitter/IMPLEMENTATION-STATUS.md
+    - tasks/PT-1.TaskContract.yaml
+  doneWhen:
+    - All five epic documents under specs/epics/paytrol-mobile-fuel-splitter/ are merged to main
+    - tasks/PT-1.TaskContract.yaml is merged to main and task PT-1 reads done in Orunbase
+  gates: []
