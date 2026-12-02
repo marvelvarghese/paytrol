@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-6
+spec:
+  goal: Replace direct Gemini API calls with SplitEco's /splits/scan (hint odometer) API so Paytrol holds zero AI keys.
+  affects:
+    - tasks/PT-6.TaskContract.yaml
+    - specs/epics/paytrol-mobile-fuel-splitter/**
+    - apps/projects-worker/**
+    - tests/projects-worker/**
+  doneWhen:
+    - /v1/paytrol/extract delegates dashboard OCR to SplitEco POST /v1/organizations/{org}/splits/scan with hint odometer
+    - GEMINI_API_KEY and gemini.ts are removed from projects-worker
+    - projects-worker typecheck and unit tests pass
+  gates: []
