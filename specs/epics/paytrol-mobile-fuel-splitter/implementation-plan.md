@@ -29,7 +29,7 @@ endpoints, and `SPLITECO_API` service binding (`opensplit-api-edge-{stage,prod}`
 - Unit & route tests pass for OIDC discovery, PKCE, JWKS verification, token encryption/refresh, and 401 disconnect
 - `/v1/auth/oauth/spliteco/start` and `/v1/auth/oauth/spliteco/callback` are wired and live on `stage` and `prod`
 
-## PT2 — Paytrol D1 schema, SplitEco client, trips API & Vision AI
+## PT2 — Paytrol D1 schema, SplitEco client, trips API & Vision AI ✅
 
 Add D1 migrations for `paytrol_profiles` and `paytrol_trips` in `packages/db`;
 add shared fuel-cost math, equal/custom % splitters, trip label/date helpers,

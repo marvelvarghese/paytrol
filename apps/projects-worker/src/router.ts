@@ -9,6 +9,7 @@ import { handleListEnvironments } from "./handlers/list-environments.js";
 import { handleInternalListEnvironments } from "./handlers/internal-environments.js";
 import { handleGetEnvironment } from "./handlers/get-environment.js";
 import { handleArchiveEnvironment } from "./handlers/archive-environment.js";
+import { handlePaytrolRoute } from "./paytrol/handlers.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 import { generateRequestId, parseOrgPublicId, parseProjectPublicId, parseEnvironmentPublicId } from "./ids.js";
 
@@ -44,6 +45,19 @@ export async function route(request: Request, env: Env): Promise<Response> {
   try {
     if (url.pathname === "/health" && request.method === "GET") {
       return handleHealth(env, requestId);
+    }
+
+    if (url.pathname.startsWith("/v1/paytrol/")) {
+      const actor = resolveActor(request);
+      const email = request.headers.get("x-actor-email") ?? "driver@paytrol.app";
+      const displayName = request.headers.get("x-actor-display-name") ?? (email.split("@")[0] || "Driver");
+      return handlePaytrolRoute(
+        request,
+        env,
+        requestId,
+        actor ? { userId: actor.subjectId, email, displayName } : null,
+        url.pathname,
+      );
     }
 
     // Internal worker-to-worker seam (service-binding-only; never edge-routed).

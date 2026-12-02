@@ -9,18 +9,24 @@
   "main": "src/index.ts",
   "minify": false,
   "vars": {
-    "ENVIRONMENT": "local"
+    "ENVIRONMENT": "local",
+    "SPLITECO_ISSUER": "http://localhost:8788",
+    "SPLITECO_WEB_URL": "http://localhost:3001"
   },
   "env": {
     "dev": {
       "vars": {
-        "ENVIRONMENT": "dev"
+        "ENVIRONMENT": "dev",
+        "SPLITECO_ISSUER": "",
+        "SPLITECO_WEB_URL": ""
       }
     },
     "stage": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "stage"
+        "ENVIRONMENT": "stage",
+        "SPLITECO_ISSUER": "https://opensplit-api-edge-stage.cookpool.workers.dev",
+        "SPLITECO_WEB_URL": "https://opensplit-web-console-next-stage.cookpool.workers.dev"
       },
       "d1_databases": [
         {
@@ -30,6 +36,10 @@
         }
       ],
       "services": [
+        {
+          "binding": "IDENTITY_WORKER",
+          "service": "paytrol-identity-worker-stage"
+        },
         {
           "binding": "MEMBERSHIP_WORKER",
           "service": "paytrol-membership-worker-stage"
@@ -41,13 +51,19 @@
         {
           "binding": "BILLING_WORKER",
           "service": "paytrol-billing-worker-stage"
+        },
+        {
+          "binding": "SPLITECO_API",
+          "service": "opensplit-api-edge-stage"
         }
       ]
     },
     "prod": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "prod"
+        "ENVIRONMENT": "prod",
+        "SPLITECO_ISSUER": "https://opensplit-api-edge-prod.cookpool.workers.dev",
+        "SPLITECO_WEB_URL": "https://opensplit-web-console-next-prod.cookpool.workers.dev"
       },
       "d1_databases": [
         {
@@ -57,6 +73,10 @@
         }
       ],
       "services": [
+        {
+          "binding": "IDENTITY_WORKER",
+          "service": "paytrol-identity-worker-prod"
+        },
         {
           "binding": "MEMBERSHIP_WORKER",
           "service": "paytrol-membership-worker-prod"
@@ -68,6 +88,10 @@
         {
           "binding": "BILLING_WORKER",
           "service": "paytrol-billing-worker-prod"
+        },
+        {
+          "binding": "SPLITECO_API",
+          "service": "opensplit-api-edge-prod"
         }
       ]
     }

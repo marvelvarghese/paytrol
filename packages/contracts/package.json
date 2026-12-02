@@ -24,7 +24,8 @@
     "./notifications": "./src/notifications.ts",
     "./integrations": "./src/integrations.ts",
     "./idempotency": "./src/idempotency.ts",
-    "./spliteco-fetch": "./src/spliteco-fetch.ts"
+    "./spliteco-fetch": "./src/spliteco-fetch.ts",
+    "./paytrol": "./src/paytrol.ts"
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
