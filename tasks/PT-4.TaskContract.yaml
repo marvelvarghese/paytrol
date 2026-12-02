@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-4
+spec:
+  goal: Build Paytrol's mobile-native PWA shell (manifest, SW, icons, splash, InstallPrompt, BottomNav floating shutter), SplitEco sign-in, /setup onboarding, live HomeScanner, and TripSheet synced to SplitEco.
+  affects:
+    - tasks/PT-4.TaskContract.yaml
+    - specs/epics/paytrol-mobile-fuel-splitter/**
+    - apps/web-console-next/**
+  doneWhen:
+    - PWA manifest, service worker, icons, splash screens, and InstallPrompt are in apps/web-console-next
+    - /, /auth/callback, /setup, and /home with HomeScanner and TripSheet compile and pass Next.js + OpenNext build
+  gates: []

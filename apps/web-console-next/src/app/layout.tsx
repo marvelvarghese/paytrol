@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import "../styles/globals.css";
 import { Providers } from "./providers";
 import { headers } from "next/headers";
-import { consoleTitle, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
+import { rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
+import { InstallPrompt } from "@/components/paytrol/InstallPrompt";
 
-// The product's identity for this request, from the Worker's `vars` (OpenNext
-// copies them into process.env per request), falling back to the compiled-in
-// defaults (saas-console-artifact CA1); the deploy environment falls back to
-// the one the host names (CA2). Server only: the client receives it through
-// <Providers config>.
+const SPLASH_SCREENS: [number, number, number][] = [
+  [440, 956, 3], [402, 874, 3], [420, 912, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3],
+  [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2], [414, 736, 3],
+];
+
 async function requestConfig(): Promise<AppConfig> {
   const host = (await headers()).get("host");
   rememberRequestHost(host);
@@ -16,58 +17,58 @@ async function requestConfig(): Promise<AppConfig> {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await requestConfig();
   return {
-    title: consoleTitle(config),
-    description: config.productDescription,
-    manifest: "/manifest.webmanifest",
+    title: "Paytrol — AI Trip Fuel Cost Splitter",
+    description: "Snap your car's instrument cluster, extract distance and fuel economy with Vision AI, and split fuel costs via SplitEco.",
+    manifest: "/manifest.json",
     appleWebApp: {
       capable: true,
-      title: config.productName,
+      title: "Paytrol",
       statusBarStyle: "black-translucent",
+      startupImage: SPLASH_SCREENS.map(([width, height, ratio]) => ({
+        url: `/splash/iphone-${width * ratio}x${height * ratio}.png`,
+        media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`,
+      })),
     },
   };
 }
 
-// `viewport-fit=cover` enables `env(safe-area-inset-*)` on notched devices;
-// theme-color tints the mobile browser chrome to match light/dark surfaces.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
-  ],
+  themeColor: "#f4f6f1",
 };
 
-// The whole console is session-authenticated and renders nothing of value
-// statically — the root Providers tree (SessionProvider, theme, CommandPalette)
-// is fully client-only and trips Next.js 15's static export with
-// `TypeError: Cannot read properties of undefined (reading 'url')` inside
-// useMemo on every route including /_not-found. Opt the entire app out of
-// static prerender at the root; per-route fixes don't help because the
-// failing code paths live in the layout's Providers.
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const config = await requestConfig();
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-background text-foreground antialiased">
-        {/*
-          esbuild's `keepNames` helper (`__name`) is referenced by the
-          next-themes inline theme script in the @opennextjs/cloudflare build,
-          but it isn't defined in the browser — so without this shim every page
-          throws `ReferenceError: __name is not defined` and crashes before
-          hydration. Define a no-op (returning the target) ahead of that script.
-        */}
+      <body className="min-h-screen bg-[#f4f6f1] text-slate-900 antialiased">
         <script
           dangerouslySetInnerHTML={{
             __html: "globalThis.__name=globalThis.__name||function(t){return t};",
           }}
         />
-        <Providers config={config}>{children}</Providers>
+        <Providers config={config}>
+          <InstallPrompt />
+          {children}
+        </Providers>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+                window.addEventListener('load', function () {
+                  navigator.serviceWorker.register('/sw.js').catch(function () {});
+                });
+              }
+            `,
+          }}
+        />
       </body>
     </html>
   );
