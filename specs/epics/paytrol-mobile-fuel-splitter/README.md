@@ -8,14 +8,14 @@ Drivers and carpoolers open Paytrol on their phones right after a trip, sign in 
 
 | Field | Value |
 |-------|-------|
-| Status | In progress |
+| Status | ✅ Shipped |
 | Cluster | **PT** (PT0–PT4) |
 | Owner(s) | `apps/identity-worker` (SplitEco OIDC + encrypted token store) · `apps/projects-worker` + `apps/api-edge` (Paytrol trips, Vision AI, SplitEco client) · `packages/db` + `packages/contracts` (D1 schema & wire) · `apps/web-console-next` (mobile-native PWA) |
 | Builds on | `cirrus-baseline baseline-v29` — extends `identity-worker`, `projects-worker`, `api-edge`, `packages/db`, and `apps/web-console-next`, and connects to SplitEco (`opensplit-api-edge-{stage,prod}`) via `SPLITECO_API` service binding |
 | Changes | Adds SplitEco OIDC login & encrypted token storage, SplitEco group/member/expense/balance client, Paytrol D1 trip/profile tables, Gemini Vision dashboard extraction + 7-day KV photo storage, and Paytrol's mobile-native 5-tab PWA |
 | Decisions locked | (1) **SplitEco is the single sign-in and source of truth for groups, people, expenses, and balances** (matching `cookpool-on-spliteco`: OIDC + PKCE in `identity-worker`, server-side encrypted tokens, `SPLITECO_API` Cloudflare service binding to `opensplit-api-edge-{stage,prod}`). (2) **Paytrol owns the vehicle/fuel domain**: vehicle fuel defaults (`paytrol_profiles`), dashboard Vision AI extraction (`POST /v1/paytrol/extract`), 7-day KV photo proof, fuel-cost formula, and trip records (`paytrol_trips`) linked to `spliteco_group_id` + `spliteco_expense_id`. (3) **Finalized fuel splits sync to SplitEco**: creating, editing, or deleting a trip in Paytrol creates/updates/deletes the corresponding SplitEco expense (respecting `changed_in_spliteco` if edited there). (4) **Mobile-native PWA** in `apps/web-console-next` (`max-w-md` portrait frame, fixed 5-slot `BottomNav` with floating center camera shutter, `manifest.json`, `sw.js`, iOS splash screens, `InstallPrompt`, 1-tap `upi://pay` deep links + Open in SplitEco). |
 | Gate | PT1 lands SplitEco OIDC + client + Paytrol D1 schema/API. PT3 is the first user-visible mobile PWA surface. |
-| Shipped as | |
+| Shipped as | PR #2 (PT0), PR #3 (PT1), PR #4 (PT2), PR #5 (PT3), PR #6 (PT4) |
 
 ## Read order
 

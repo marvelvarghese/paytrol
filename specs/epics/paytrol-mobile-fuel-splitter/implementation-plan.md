@@ -61,7 +61,7 @@ custom % splits, trip name & date).
 - PWA manifest, service worker, and mobile-first `/` → `/setup` → `/home` flow deploy and render cleanly on `stage` and `prod`
 - Confirming a trip in `TripSheet` saves to D1 and pushes the finalized fuel expense to SplitEco
 
-## PT4 — Groups & people, trip history, SplitEco balances & UPI settlement
+## PT4 — Groups & people, trip history, SplitEco balances & UPI settlement ✅
 
 Implement the remaining mobile tabs in `apps/web-console-next`: `/history`
 (trip cards with SplitEco group badge, photo proof, formula breakdown, rider

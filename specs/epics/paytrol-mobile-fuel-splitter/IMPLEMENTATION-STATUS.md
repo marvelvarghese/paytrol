@@ -9,7 +9,7 @@ the code departed from `design.md`.
 | PT1 — SplitEco OIDC sign-in & encrypted token store | ✅ Done | #3 |
 | PT2 — Paytrol D1 schema, SplitEco client, trips API & Vision AI | ✅ Done | #4 |
 | PT3 — Mobile-native PWA shell, live camera & trip review | ✅ Done | #5 |
-| PT4 — Groups & people, trip history, SplitEco balances & UPI settlement | | |
+| PT4 — Groups & people, trip history, SplitEco balances & UPI settlement | ✅ Done | #6 |
 
 ## Departures from the design
 

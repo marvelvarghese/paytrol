@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-5
+spec:
+  goal: Complete Paytrol mobile-native tabs (/history, /friends, /balances, /profile), fix exactOptionalPropertyTypes in TripSheet, verify full Next.js + OpenNext build, and mark epic PT shipped.
+  affects:
+    - tasks/PT-5.TaskContract.yaml
+    - specs/epics/paytrol-mobile-fuel-splitter/**
+    - apps/web-console-next/**
+  doneWhen:
+    - /history, /friends, /balances, and /profile are implemented and wired to /v1/paytrol/* and SplitEco
+    - "apps/web-console-next passes tsc --noEmit and next build cleanly"
+    - Epic PT README status is marked Shipped
+  gates: []
