@@ -17,6 +17,8 @@ export interface OAuthStatePayload {
   r: string;
   /** Expiry, epoch milliseconds. */
   exp: number;
+  /** Optional OIDC nonce (used by SplitEco PKCE + OIDC sign-in). */
+  o?: string;
 }
 
 function bytesToBase64url(bytes: Uint8Array): string {
@@ -98,11 +100,11 @@ export async function verifyState(
   }
   if (!parsed || typeof parsed !== "object") return null;
 
-  const { n, p, r, exp } = parsed as Record<string, unknown>;
+  const { n, p, r, exp, o } = parsed as Record<string, unknown>;
   if (typeof n !== "string" || typeof p !== "string" || typeof r !== "string" || typeof exp !== "number") {
     return null;
   }
   if (exp <= nowMs) return null;
 
-  return { n, p, r, exp };
+  return typeof o === "string" && o ? { n, p, r, exp, o } : { n, p, r, exp };
 }

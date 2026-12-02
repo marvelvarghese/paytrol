@@ -26,3 +26,9 @@ export type {
 } from "./types.js";
 
 export { createIdentityRepository } from "./repository.js";
+export {
+  createSplitecoLinksRepository,
+  type SplitecoLink,
+  type SplitecoLinksRepository,
+  type UpsertSplitecoLinkInput,
+} from "./spliteco-links.js";

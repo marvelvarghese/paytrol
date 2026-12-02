@@ -8,7 +8,7 @@ Drivers and carpoolers open Paytrol on their phones right after a trip, sign in 
 
 | Field | Value |
 |-------|-------|
-| Status | Draft |
+| Status | In progress |
 | Cluster | **PT** (PT0–PT4) |
 | Owner(s) | `apps/identity-worker` (SplitEco OIDC + encrypted token store) · `apps/projects-worker` + `apps/api-edge` (Paytrol trips, Vision AI, SplitEco client) · `packages/db` + `packages/contracts` (D1 schema & wire) · `apps/web-console-next` (mobile-native PWA) |
 | Builds on | `cirrus-baseline baseline-v29` — extends `identity-worker`, `projects-worker`, `api-edge`, `packages/db`, and `apps/web-console-next`, and connects to SplitEco (`opensplit-api-edge-{stage,prod}`) via `SPLITECO_API` service binding |

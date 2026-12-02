@@ -620,5 +620,95 @@ export function createAuthService(deps: AuthServiceDeps) {
 
       return { success: true };
     },
+
+    async resolveSplitecoUser(input: {
+      linkedUserId: string | null;
+      sub: string;
+      email: string | null;
+      displayName: string | null;
+    }): Promise<{ user: User; created: boolean } | { error: "email_required" | "internal_error"; message: string }> {
+      if (input.linkedUserId) {
+        const linked = await repo.getUserById(input.linkedUserId);
+        if (linked.ok) return { user: linked.value, created: false };
+        return { error: "internal_error", message: "Failed to resolve user" };
+      }
+      const email = (input.email ?? "").trim();
+      if (!email) return { error: "email_required", message: "SplitEco gave no email" };
+      const emailLower = email.toLowerCase();
+
+      let user: User;
+      let created = false;
+      const byEmail = await repo.getUserByEmail(emailLower);
+      if (byEmail.ok) {
+        user = byEmail.value;
+      } else {
+        const made = await repo.createUser({
+          id: generateUserId(),
+          email,
+          emailLower,
+          displayName: input.displayName,
+          createdAt: now(),
+        });
+        if (made.ok) {
+          user = made.value;
+          created = true;
+        } else if (made.error.kind === "conflict") {
+          const again = await repo.getUserByEmail(emailLower);
+          if (!again.ok) return { error: "internal_error", message: "Failed to resolve user" };
+          user = again.value;
+        } else {
+          return { error: "internal_error", message: "Failed to create user" };
+        }
+      }
+      await repo.recordSecurityEvent({
+        ...eventBase(),
+        eventType: created ? "user.created" : "auth_identity.linked",
+        outcome: "success",
+        userId: user.id,
+        metadata: { provider: "spliteco", method: "oidc", linkedExistingUser: !created },
+      });
+      return { user, created };
+    },
+
+    async issueSession(
+      user: User,
+      meta: { method: string; provider: string },
+    ): Promise<LoginWithOAuthResult | { error: "internal_error"; message: string }> {
+      const secret = generateTokenSecret();
+      const tokenHash = await hashSha256(secret);
+      const sessionUuid = generateSessionId();
+      const currentTime = now();
+      const expiresAt = new Date(currentTime.getTime() + SESSION_TTL_MS);
+
+      const sessionResult = await repo.createSession({
+        id: sessionUuid,
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+        createdAt: currentTime,
+      });
+      if (!sessionResult.ok) {
+        return { error: "internal_error", message: "Failed to create session" };
+      }
+
+      await repo.recordSecurityEvent({
+        ...eventBase(),
+        eventType: "session.created",
+        outcome: "success",
+        userId: user.id,
+        sessionId: sessionUuid,
+        metadata: meta,
+      });
+
+      return {
+        token: buildSessionToken(sessionUuid, secret),
+        expiresAt,
+        user: {
+          id: userPublicId(user.id),
+          email: user.email,
+          displayName: user.displayName,
+        },
+      };
+    },
   };
 }

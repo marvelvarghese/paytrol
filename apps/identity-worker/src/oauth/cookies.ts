@@ -48,3 +48,14 @@ export function readStateCookie(request: Request): string | null {
   }
   return null;
 }
+
+/** Split a SplitEco state cookie `{nonce}.{pkceVerifier}` into its two halves. */
+export function splitStateCookie(raw: string | null): { nonce: string; verifier: string } | null {
+  if (!raw) return null;
+  const dot = raw.indexOf(".");
+  if (dot < 1) return null;
+  const nonce = raw.slice(0, dot);
+  const verifier = raw.slice(dot + 1);
+  if (!nonce || !verifier) return null;
+  return { nonce, verifier };
+}

@@ -10,6 +10,11 @@ import { handleProfile } from "./handlers/profile.js";
 import { handleOAuthProviders } from "./handlers/oauth-providers.js";
 import { handleOAuthStart } from "./handlers/oauth-start.js";
 import { handleOAuthCallback } from "./handlers/oauth-callback.js";
+import {
+  handleInternalSplitecoDisconnect,
+  handleInternalSplitecoPeople,
+  handleInternalSplitecoToken,
+} from "./handlers/internal-spliteco.js";
 import { handleCreateApiKey, handleListApiKeys, handleRevokeApiKey } from "./handlers/api-key-admin.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 
@@ -85,6 +90,22 @@ export async function route(request: Request, env: Env): Promise<Response> {
     if (OAUTH_CALLBACK_RE.test(url.pathname)) {
       if (request.method !== "GET") return methodNotAllowed(requestId);
       return handleOAuthCallback(request, env, requestId);
+    }
+
+    // Service-internal SplitEco token & identity routes (reached over service binding only).
+    if (url.pathname === "/v1/internal/spliteco/token") {
+      if (request.method !== "POST") return methodNotAllowed(requestId);
+      return handleInternalSplitecoToken(request, env, requestId);
+    }
+
+    if (url.pathname === "/v1/internal/spliteco/disconnect") {
+      if (request.method !== "POST") return methodNotAllowed(requestId);
+      return handleInternalSplitecoDisconnect(request, env, requestId);
+    }
+
+    if (url.pathname === "/v1/internal/spliteco/people") {
+      if (request.method !== "POST") return methodNotAllowed(requestId);
+      return handleInternalSplitecoPeople(request, env, requestId);
     }
 
     // API-key admin routes (forwarded from api-edge)

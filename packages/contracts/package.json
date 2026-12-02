@@ -23,7 +23,8 @@
     "./billing": "./src/billing.ts",
     "./notifications": "./src/notifications.ts",
     "./integrations": "./src/integrations.ts",
-    "./idempotency": "./src/idempotency.ts"
+    "./idempotency": "./src/idempotency.ts",
+    "./spliteco-fetch": "./src/spliteco-fetch.ts"
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
