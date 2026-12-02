@@ -183,5 +183,23 @@ export const manifest: MigrationManifest = {
       description:
         "Connection pointer on the inbound-delivery inbox (nullable connection_id + partial index) — lets the per-connection delivery log scope precisely; attributed by the IG2 cron drain",
     },
+    {
+      id: "200_identity_spliteco_links",
+      context: "identity",
+      path: "200_identity_spliteco_links/up.sql",
+      checksum:
+        "8021c29d0a3c230a55ffda4fd76e7f98a99f7145c3b77815a47a1eb90b9f20b8",
+      description:
+        "SplitEco OIDC sign-in links (identity_spliteco_links) storing encrypted SplitEco access/refresh tokens keyed by Paytrol user_id and SplitEco sub",
+    },
+    {
+      id: "210_paytrol_core",
+      context: "projects",
+      path: "210_paytrol_core/up.sql",
+      checksum:
+        "1b4f33836d770470520f11bc9358cc1c5b0c5a6e486d0daf3de794ff2698660c",
+      description:
+        "Paytrol core tables: paytrol_profiles, paytrol_trips, paytrol_photos (7-day TTL), and paytrol_scan_usage",
+    },
   ],
 };
