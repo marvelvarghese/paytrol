@@ -8,8 +8,6 @@ export interface Env {
   SPLITECO_API?: Fetcher;
   SPLITECO_ISSUER?: string;
   SPLITECO_WEB_URL?: string;
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
   CRON_SECRET?: string;
   ENVIRONMENT: string;
 }

@@ -19,7 +19,6 @@ import {
   splitEqually,
   toMinorUnits,
 } from "./money.js";
-import { ExtractionError, extractDashboardReadings } from "./gemini.js";
 import {
   createSpliteco,
   type SplitecoError,
@@ -532,49 +531,10 @@ export async function handlePaytrolRoute(
     const photoUrl = `${publicApiBase}/v1/paytrol/photos/${encodeURIComponent(photoId)}`;
 
     attemptCount += 1;
-    try {
-      const extracted = await extractDashboardReadings(
-        {
-          imageBase64: base64,
-          mimeType,
-          apiKey: env.GEMINI_API_KEY,
-          configuredModels: env.GEMINI_MODEL,
-        },
-        deps?.fetcher,
-      );
-      const foundSomething = extracted.distanceKm > 0 || extracted.avgMileageKmpl > 0;
-      if (foundSomething) foundCount += 1;
-      await db
-        .prepare(
-          `INSERT INTO paytrol_scan_usage (user_id, window_start, found_count, attempt_count)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT (user_id) DO UPDATE SET window_start = excluded.window_start, found_count = excluded.found_count, attempt_count = excluded.attempt_count`,
-        )
-        .bind(actor.userId, windowStart, foundCount, attemptCount)
-        .run();
-
-      return successResponse(
-        {
-          extraction: {
-            photoId,
-            photoUrl,
-            distanceKm: extracted.distanceKm,
-            avgMileageKmpl: extracted.avgMileageKmpl,
-            confidenceDistance: extracted.confidenceDistance,
-            confidenceMileage: extracted.confidenceMileage,
-            rawText: extracted.rawText,
-            manualFallback: false,
-          },
-        },
-        requestId,
-        200,
-      );
-    } catch (err) {
-      const msg =
-        err instanceof ExtractionError
-          ? err.message
-          : "Could not read the dashboard photo. Enter the distance and mileage manually.";
-      // Return 200 with manualFallback: true + stored photoUrl so mobile UX seamlessly opens TripSheet with the photo!
+    const scanRes = await spliteco.scanOdometer(base64, mimeType);
+    if (!scanRes.ok) {
+      if (scanRes.error.kind === "disconnected") return mapSplitecoError(scanRes.error, requestId);
+      if (scanRes.error.kind === "rate_limited") return mapSplitecoError(scanRes.error, requestId);
       return successResponse(
         {
           extraction: {
@@ -586,13 +546,61 @@ export async function handlePaytrolRoute(
             confidenceMileage: "low" as const,
             rawText: "",
             manualFallback: true,
-            message: msg,
+            message: scanRes.error.message || "Could not scan dashboard via SplitEco. Enter the distance and mileage manually.",
           },
         },
         requestId,
         200,
       );
     }
+
+    const extracted = scanRes.value;
+    if (!extracted || (extracted.distanceKm <= 0 && extracted.avgMileageKmpl <= 0)) {
+      return successResponse(
+        {
+          extraction: {
+            photoId,
+            photoUrl,
+            distanceKm: extracted?.distanceKm ?? 0,
+            avgMileageKmpl: extracted?.avgMileageKmpl ?? 0,
+            confidenceDistance: "low" as const,
+            confidenceMileage: "low" as const,
+            rawText: extracted?.rawText ?? "",
+            manualFallback: true,
+            message: "No trip meter or average economy was readable in that photo. Enter the readings manually.",
+          },
+        },
+        requestId,
+        200,
+      );
+    }
+
+    foundCount += 1;
+    await db
+      .prepare(
+        `INSERT INTO paytrol_scan_usage (user_id, window_start, found_count, attempt_count)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET window_start = excluded.window_start, found_count = excluded.found_count, attempt_count = excluded.attempt_count`,
+      )
+      .bind(actor.userId, windowStart, foundCount, attemptCount)
+      .run();
+
+    return successResponse(
+      {
+        extraction: {
+          photoId,
+          photoUrl,
+          distanceKm: extracted.distanceKm,
+          avgMileageKmpl: extracted.avgMileageKmpl,
+          confidenceDistance: extracted.confidenceDistance,
+          confidenceMileage: extracted.confidenceMileage,
+          rawText: extracted.rawText,
+          manualFallback: false,
+        },
+      },
+      requestId,
+      200,
+    );
   }
 
   const photoMatch = /^\/v1\/paytrol\/photos\/([^/]+)$/.exec(pathname);

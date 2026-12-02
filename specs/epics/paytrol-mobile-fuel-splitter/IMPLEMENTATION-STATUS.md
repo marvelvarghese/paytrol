@@ -15,3 +15,6 @@ the code departed from `design.md`.
 
 ### D1 photo storage (`paytrol_photos`) instead of KV
 `design.md` proposed storing 7-day dashboard photos in Cloudflare KV. Because `projects-worker` already binds `PLATFORM_DB` (D1) on `stage` and `prod` without extra KV wiring, PT2 stores dashboard photos in `paytrol_photos` with an `expires_at` timestamp (7-day TTL) cleaned on trip delete and via `/v1/paytrol/retention/cleanup`.
+
+### SplitEco `/splits/scan` instead of Gemini API (PR #7, `PT-6`)
+Per owner direction (matching Cookpool SX-7), `/v1/paytrol/extract` delegates dashboard scanning to SplitEco's `POST /v1/organizations/{org}/splits/scan` (`hint: "odometer"`) using the user's SplitEco token. Paytrol holds zero AI keys (`GEMINI_API_KEY` removed).

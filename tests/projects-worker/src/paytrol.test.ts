@@ -6,15 +6,12 @@ import {
   splitEqually,
 } from "../../../apps/projects-worker/src/paytrol/money.js";
 import {
-  extractDashboardReadings,
-  normalizeExtraction,
-  toKilometres,
-  toKmPerLitre,
-} from "../../../apps/projects-worker/src/paytrol/gemini.js";
-import {
   parseSplitecoBalances,
   parseSplitecoExpense,
   parseSplitecoGroup,
+  parseSplitecoOdometerScan,
+  toKilometres,
+  toKmPerLitre,
 } from "../../../apps/projects-worker/src/paytrol/spliteco-client.js";
 
 describe("Paytrol fuel math & splitters", () => {
@@ -47,74 +44,57 @@ describe("Paytrol fuel math & splitters", () => {
   });
 });
 
-describe("Paytrol Gemini Vision dashboard extraction", () => {
+describe("SplitEco /splits/scan odometer parser", () => {
   it("converts miles, L/100km, and mpg to km and km/L", () => {
     expect(toKilometres(10, "mi")).toBe(16.1);
     expect(toKilometres(42.3, "km")).toBe(42.3);
     expect(toKmPerLitre(8, "l/100km")).toBe(12.5);
-    expect(toKmPerLitre(30, "mpg_us")).toBe(12.75);
+    expect(toKmPerLitre(30, "mpg")).toBe(12.75);
     expect(toKmPerLitre(30, "mpg_uk")).toBe(10.62);
   });
 
-  it("normalizes missing readings to 0 with low confidence", () => {
-    const out = normalizeExtraction({
-      trip_distance_found: true,
-      trip_distance_value: 24.5,
-      trip_distance_unit: "km",
-      average_economy_found: false,
-      average_economy_value: 0,
-      average_economy_unit: "km/l",
-      confidence_distance: "high",
-      confidence_mileage: "high",
+  it("extracts trip distance and economy from SplitEco odometer scan while ignoring total ODO", () => {
+    const out = parseSplitecoOdometerScan({
+      kind: "odometer",
+      confidence: 0.92,
+      summary: "Trip A 18.4 km, avg 14.2 km/l",
+      odometer: {
+        reading: 66639,
+        unit: "km",
+        trips: [{ label: "Since start", value: 18.4 }],
+        economy: { value: 14.2, unit: "km/l" },
+      },
     });
-    expect(out.distanceKm).toBe(24.5);
-    expect(out.avgMileageKmpl).toBe(0);
-    expect(out.confidenceDistance).toBe("high");
-    expect(out.confidenceMileage).toBe("low");
+    expect(out).toEqual({
+      distanceKm: 18.4,
+      avgMileageKmpl: 14.2,
+      confidenceDistance: "high",
+      confidenceMileage: "high",
+      rawText: "Trip A 18.4 km, avg 14.2 km/l",
+    });
   });
 
-  it("throws manualFallback ExtractionError when GEMINI_API_KEY is missing", async () => {
-    await expect(
-      extractDashboardReadings({ imageBase64: "abc", mimeType: "image/jpeg", apiKey: "" }),
-    ).rejects.toMatchObject({ httpStatus: 503, manualFallback: true });
+  it("converts miles + l/100km and lowers confidence when a reading is missing", () => {
+    const out = parseSplitecoOdometerScan({
+      kind: "odometer",
+      confidence: 0.65,
+      summary: "10 mi trip",
+      odometer: {
+        reading: 50000,
+        unit: "mi",
+        trips: [{ label: "TRIP A", value: 10 }],
+        economy: null,
+      },
+    });
+    expect(out?.distanceKm).toBe(16.1);
+    expect(out?.avgMileageKmpl).toBe(0);
+    expect(out?.confidenceDistance).toBe("medium");
+    expect(out?.confidenceMileage).toBe("low");
   });
 
-  it("extracts readings via Gemini REST endpoint", async () => {
-    const fetcher = (async () =>
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      trip_distance_found: true,
-                      trip_distance_value: 18.4,
-                      trip_distance_unit: "km",
-                      average_economy_found: true,
-                      average_economy_value: 14.2,
-                      average_economy_unit: "km/l",
-                      confidence_distance: "high",
-                      confidence_mileage: "medium",
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-        { status: 200 },
-      )) as unknown as typeof fetch;
-
-    const out = await extractDashboardReadings(
-      { imageBase64: "abc", mimeType: "image/jpeg", apiKey: "test-key" },
-      fetcher,
-    );
-    expect(out.distanceKm).toBe(18.4);
-    expect(out.avgMileageKmpl).toBe(14.2);
-    expect(out.confidenceDistance).toBe("high");
-    expect(out.confidenceMileage).toBe("medium");
+  it("returns null for non-odometer scan results", () => {
+    expect(parseSplitecoOdometerScan({ kind: "other" })).toBeNull();
+    expect(parseSplitecoOdometerScan({ kind: "receipt", receipt: {} })).toBeNull();
   });
 });
 

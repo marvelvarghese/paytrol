@@ -5,8 +5,17 @@
 // Cloudflare 1042 same-account workers.dev fetches), and automatically
 // disconnects Paytrol sessions when SplitEco answers 401.
 
+import type { ExtractionConfidence } from "@saas/contracts/paytrol";
 import { splitecoFetcher } from "@saas/contracts/spliteco-fetch";
 import type { Env } from "../env.js";
+
+export interface SplitecoOdometerScan {
+  distanceKm: number;
+  avgMileageKmpl: number;
+  confidenceDistance: ExtractionConfidence;
+  confidenceMileage: ExtractionConfidence;
+  rawText: string;
+}
 
 export type SplitecoRole = "admin" | "member";
 
@@ -103,6 +112,8 @@ export interface SplitecoSession {
     idempotencyKey: string,
   ): Promise<SplitecoResult<SplitecoExpense>>;
   deleteExpense(expenseId: string, idempotencyKey: string): Promise<SplitecoResult<SplitecoExpense>>;
+  /** POST /v1/organizations/{org}/splits/scan with hint: "odometer". */
+  scanOdometer(imageBase64: string, mediaType: string): Promise<SplitecoResult<SplitecoOdometerScan | null>>;
   resolveSub(): Promise<string | null>;
 }
 
@@ -185,6 +196,71 @@ export function parseSplitecoBalances(v: unknown): SplitecoGroupBalances | null 
         ? [{ fromUserId: t.fromUserId, toUserId: t.toUserId, currency: t.currency, amountCents: t.amountCents as number }]
         : [],
     ),
+  };
+}
+
+function roundDecimals(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+export function toKilometres(value: number, unit: unknown): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return roundDecimals(unit === "mi" ? value * 1.609344 : value, 1);
+}
+
+export function toKmPerLitre(value: number, unit: unknown): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  switch (unit) {
+    case "l/100km":
+      return roundDecimals(100 / value, 2);
+    case "mpg":
+    case "mpg_us":
+      return roundDecimals(value * 0.425144, 2);
+    case "mpg_uk":
+      return roundDecimals(value * 0.354006, 2);
+    default:
+      return roundDecimals(value, 2);
+  }
+}
+
+function confidenceFromScore(score: unknown): ExtractionConfidence {
+  const n = typeof score === "number" && Number.isFinite(score) ? score : 0.5;
+  if (n >= 0.8) return "high";
+  if (n >= 0.5) return "medium";
+  return "low";
+}
+
+/** Parse SplitEco POST /splits/scan `{ scan }` odometer output into Paytrol dashboard readings. */
+export function parseSplitecoOdometerScan(value: unknown): SplitecoOdometerScan | null {
+  if (!isRecord(value) || value.kind !== "odometer" || !isRecord(value.odometer)) return null;
+  const odo = value.odometer;
+  const unit = typeof odo.unit === "string" ? odo.unit : "km";
+
+  // Prefer the first trip meter ("Since start", "TRIP A", "TRIP") over total ODO reading
+  let rawDistance = 0;
+  if (Array.isArray(odo.trips)) {
+    for (const t of odo.trips) {
+      if (isRecord(t) && typeof t.value === "number" && Number.isFinite(t.value) && t.value > 0) {
+        rawDistance = t.value;
+        break;
+      }
+    }
+  }
+  const distanceKm = toKilometres(rawDistance, unit);
+
+  let avgMileageKmpl = 0;
+  if (isRecord(odo.economy) && typeof odo.economy.value === "number" && odo.economy.value > 0) {
+    avgMileageKmpl = toKmPerLitre(odo.economy.value, odo.economy.unit);
+  }
+
+  const baseConf = confidenceFromScore(value.confidence);
+  return {
+    distanceKm,
+    avgMileageKmpl,
+    confidenceDistance: distanceKm > 0 ? baseConf : "low",
+    confidenceMileage: avgMileageKmpl > 0 ? baseConf : "low",
+    rawText: typeof value.summary === "string" ? value.summary : "",
   };
 }
 
@@ -357,6 +433,15 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
         getExpense: (id) => expenseCall("GET", e(id)),
         updateExpense: (id, body, key) => expenseCall("PATCH", e(id), body, key),
         deleteExpense: (id, key) => expenseCall("DELETE", e(id), undefined, key),
+        async scanOdometer(imageBase64, mediaType) {
+          const r = await splits("POST", "/scan", {
+            image: imageBase64,
+            mediaType: mediaType || "image/jpeg",
+            hint: "odometer",
+          });
+          if (!r.ok) return r;
+          return { ok: true, value: parseSplitecoOdometerScan(r.value.scan) };
+        },
         async resolveSub() {
           if (!env.IDENTITY_WORKER) return null;
           try {
