@@ -1,0 +1,156 @@
+"use client";
+
+import type {
+  FuelType,
+  PaytrolBalancesResponse,
+  PaytrolExtractionResult,
+  PaytrolGroup,
+  PaytrolProfile,
+  PaytrolTrip,
+  SplitMode,
+} from "@saas/contracts/paytrol";
+
+export class PaytrolApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code: string,
+  ) {
+    super(message);
+    this.name = "PaytrolApiError";
+  }
+}
+
+export function createPaytrolApi(baseUrl: string, token: string | null) {
+  const origin = baseUrl.replace(/\/+$/, "");
+
+  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    headers.set("accept", "application/json");
+    if (init.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
+      headers.set("content-type", "application/json");
+    }
+
+    const res = await fetch(`${origin}${path}`, { ...init, headers });
+    let json: { data?: T; error?: { code?: string; message?: string } } | null = null;
+    try {
+      json = (await res.json()) as { data?: T; error?: { code?: string; message?: string } };
+    } catch {
+      json = null;
+    }
+
+    if (!res.ok) {
+      throw new PaytrolApiError(
+        json?.error?.message || `Request failed (${res.status})`,
+        res.status,
+        json?.error?.code || "request_failed",
+      );
+    }
+    return (json?.data ?? json) as T;
+  }
+
+  return {
+    getProfile: () => request<{ profile: PaytrolProfile }>("/v1/paytrol/profile").then((d) => d.profile),
+    updateProfile: (body: {
+      displayName?: string;
+      defaultFuelType?: FuelType;
+      currency?: string;
+      lastFuelPrice?: number;
+      defaultGroupId?: string | null;
+    }) =>
+      request<{ profile: PaytrolProfile }>("/v1/paytrol/profile", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then((d) => d.profile),
+
+    listGroups: () => request<{ groups: PaytrolGroup[] }>("/v1/paytrol/groups").then((d) => d.groups),
+    createGroup: (name: string) =>
+      request<{ group: PaytrolGroup }>("/v1/paytrol/groups", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }).then((d) => d.group),
+    renameGroup: (groupId: string, name: string) =>
+      request<{ group: PaytrolGroup }>(`/v1/paytrol/groups/${encodeURIComponent(groupId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      }).then((d) => d.group),
+    addGroupMember: (groupId: string, input: { displayName?: string; email?: string }) =>
+      request<{ group: PaytrolGroup }>(`/v1/paytrol/groups/${encodeURIComponent(groupId)}/members`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }).then((d) => d.group),
+    removeGroupMember: (groupId: string, memberSub: string) =>
+      request<{ group: PaytrolGroup }>(
+        `/v1/paytrol/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(memberSub)}`,
+        { method: "DELETE" },
+      ).then((d) => d.group),
+
+    listTrips: () => request<{ trips: PaytrolTrip[] }>("/v1/paytrol/trips").then((d) => d.trips),
+    createTrip: (body: {
+      splitecoGroupId: string;
+      photoId?: string | null;
+      distanceKm: number;
+      avgMileageKmpl: number;
+      fuelPricePerLiter: number;
+      splitMode: SplitMode;
+      participants: Array<{ sub: string; customPercentage?: number | null }>;
+      name?: string | null;
+      tripDate?: string | null;
+    }) =>
+      request<{ trip: PaytrolTrip }>("/v1/paytrol/trips", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then((d) => d.trip),
+    updateTrip: (
+      tripId: string,
+      body: {
+        distanceKm: number;
+        avgMileageKmpl: number;
+        fuelPricePerLiter: number;
+        participants: Array<{ sub: string }>;
+        name?: string | null;
+        tripDate?: string | null;
+      },
+    ) =>
+      request<{ trip: PaytrolTrip }>(`/v1/paytrol/trips/${encodeURIComponent(tripId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }).then((d) => d.trip),
+    deleteTrip: (tripId: string) =>
+      request<{ id: string }>(`/v1/paytrol/trips/${encodeURIComponent(tripId)}`, {
+        method: "DELETE",
+      }),
+
+    getBalances: () => request<PaytrolBalancesResponse>("/v1/paytrol/balances"),
+
+    extractDashboard: (file: File) => {
+      const form = new FormData();
+      form.append("photo", file);
+      return request<{ extraction: PaytrolExtractionResult }>("/v1/paytrol/extract", {
+        method: "POST",
+        body: form,
+      }).then((d) => d.extraction);
+    },
+  };
+}
+
+export function currencySymbol(code: string): string {
+  switch ((code || "INR").toUpperCase()) {
+    case "INR":
+      return "₹";
+    case "USD":
+      return "$";
+    case "EUR":
+      return "€";
+    case "GBP":
+      return "£";
+    default:
+      return `${code} `;
+  }
+}
+
+export function formatMoney(amount: number, currency = "INR"): string {
+  const sym = currencySymbol(currency);
+  return `${sym}${amount.toFixed(2)}`;
+}

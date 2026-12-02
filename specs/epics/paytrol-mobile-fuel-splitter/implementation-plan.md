@@ -44,7 +44,7 @@ SplitEco API client (groups, members, expenses, balances) and all
 - Vitest unit & route tests pass for fuel math, equal/custom splits, SplitEco group/expense/balance sync, "Changed in SplitEco" detection, Gemini Vision parsing, and KV photo storage
 - All `/v1/paytrol/*` routes deploy and respond on `stage` and `prod`
 
-## PT3 — Mobile-native PWA shell, live camera & trip review
+## PT3 — Mobile-native PWA shell, live camera & trip review ✅
 
 Transform `apps/web-console-next` into Paytrol's mobile-native PWA: add
 `public/manifest.json`, `public/sw.js`, PWA icons & iPhone splash assets,
