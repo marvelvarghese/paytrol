@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-3
+spec:
+  goal: Implement Paytrol D1 schema, SplitEco groups/members/expenses/balances client, /v1/paytrol/* API routes, Gemini Vision extraction, and 7-day photo retention across projects-worker and api-edge.
+  affects:
+    - tasks/PT-3.TaskContract.yaml
+    - specs/epics/paytrol-mobile-fuel-splitter/**
+    - packages/contracts/**
+    - packages/db/**
+    - apps/projects-worker/**
+    - apps/api-edge/**
+    - tests/projects-worker/**
+  doneWhen:
+    - Migration 210_paytrol_core adds paytrol_profiles, paytrol_trips, paytrol_photos, and paytrol_scan_usage
+    - Fuel math, equal/custom splits, Gemini Vision parser, and SplitEco expense/group/balance client pass typecheck and unit tests
+    - All /v1/paytrol/* routes are wired through api-edge to projects-worker
+  gates: []

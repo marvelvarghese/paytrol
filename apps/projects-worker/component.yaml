@@ -47,6 +47,10 @@ spec:
     WIRING_CLOUDFLARE_D1_STAGE: "secret://ws_FVVJ1K4Z/paytrol/stage/WIRING_CLOUDFLARE_D1"
     WIRING_CLOUDFLARE_D1_PROD: "secret://ws_FVVJ1K4Z/paytrol/prod/WIRING_CLOUDFLARE_D1"
 
+  optionalSecretEnv:
+    GEMINI_API_KEY: "secret://ws_FVVJ1K4Z/paytrol/{{ .environment }}/GEMINI_API_KEY"
+    CRON_SECRET: "secret://ws_FVVJ1K4Z/paytrol/{{ .environment }}/CRON_SECRET"
+
   subscribe:
     environments:
       - name: dev
@@ -85,6 +89,7 @@ spec:
     owner: sourceplane
     repo: paytrol
 
+    runtimeSecrets: "GEMINI_API_KEY,CRON_SECRET"
     turboFilter: "@saas/projects-worker"
     wranglerConfig: wrangler.jsonc
     wranglerTemplate: wrangler.template.jsonc

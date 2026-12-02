@@ -7,10 +7,11 @@ the code departed from `design.md`.
 |---|---|---|
 | PT0 — the spec | ✅ Done | #2 |
 | PT1 — SplitEco OIDC sign-in & encrypted token store | ✅ Done | #3 |
-| PT2 — Paytrol D1 schema, SplitEco client, trips API & Vision AI | | |
+| PT2 — Paytrol D1 schema, SplitEco client, trips API & Vision AI | ✅ Done | #4 |
 | PT3 — Mobile-native PWA shell, live camera & trip review | | |
 | PT4 — Groups & people, trip history, SplitEco balances & UPI settlement | | |
 
 ## Departures from the design
 
-*(None yet — populated as milestones land.)*
+### D1 photo storage (`paytrol_photos`) instead of KV
+`design.md` proposed storing 7-day dashboard photos in Cloudflare KV. Because `projects-worker` already binds `PLATFORM_DB` (D1) on `stage` and `prod` without extra KV wiring, PT2 stores dashboard photos in `paytrol_photos` with an `expires_at` timestamp (7-day TTL) cleaned on trip delete and via `/v1/paytrol/retention/cleanup`.
