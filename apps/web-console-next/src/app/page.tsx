@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Fuel, Split, Wallet } from "lucide-react";
+import { ArrowRight, Camera, Fuel, Split, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session";
 
 export default function LandingPage() {
@@ -24,46 +24,58 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f6f1] text-slate-900 flex flex-col justify-between px-5 py-10">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(22,101,52,0.12),_#f4f6f1_55%)] text-slate-900 flex flex-col justify-between px-5 py-10">
       <div className="mx-auto w-full max-w-md flex-1 flex flex-col justify-center">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#166534] text-white shadow-md">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#166534] text-white shadow-lg shadow-emerald-950/20">
             <Fuel className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Paytrol</h1>
-            <p className="text-xs font-medium text-[#166534]">Powered by SplitEco</p>
+            <p className="text-xs font-semibold text-[#166534]">Powered by SplitEco</p>
           </div>
         </div>
 
-        <h2 className="text-3xl font-extrabold leading-tight tracking-tight text-slate-900">
-          Snap your dashboard. Split the fuel in one tap.
+        <h2 className="text-[32px] font-extrabold leading-[1.15] tracking-tight text-slate-900">
+          Snap your dashboard. Split fuel in one tap.
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Point your phone at the car&rsquo;s instrument cluster. Vision AI extracts trip distance &amp; average mileage,
-          calculates exact fuel cost, and posts the finalized split straight to your SplitEco group.
+          Point your camera at the instrument cluster. Vision AI detects &ldquo;From start&rdquo;, Trip A/B, ODO &amp;
+          average mileage, and posts the finalized split straight to SplitEco.
         </p>
 
-        <div className="mt-7 space-y-3">
-          <div className="flex items-start gap-3 rounded-2xl bg-white p-3.5 shadow-sm">
-            <Camera className="mt-0.5 h-5 w-5 shrink-0 text-[#166534]" />
+        <div className="mt-7 space-y-2.5">
+          <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-white/95 p-3.5 shadow-xs">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#166534]">
+              <Camera className="h-4.5 w-4.5" />
+            </span>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Live camera &amp; Vision AI</p>
-              <p className="text-xs text-slate-500">Reads &ldquo;Since start&rdquo; distance and km/L while ignoring total odometer.</p>
+              <p className="text-sm font-bold text-slate-900">Multi-reading Vision AI</p>
+              <p className="text-xs text-slate-500">
+                Selects &ldquo;From start&rdquo; by default with 1-tap switching to Trip A/B or ODO.
+              </p>
             </div>
           </div>
-          <div className="flex items-start gap-3 rounded-2xl bg-white p-3.5 shadow-sm">
-            <Split className="mt-0.5 h-5 w-5 shrink-0 text-[#166534]" />
+          <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-white/95 p-3.5 shadow-xs">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#166534]">
+              <Split className="h-4.5 w-4.5" />
+            </span>
             <div>
-              <p className="text-sm font-semibold text-slate-900">SplitEco groups &amp; riders</p>
-              <p className="text-xs text-slate-500">Uses your existing SplitEco groups and friends — equal or custom % splits.</p>
+              <p className="text-sm font-bold text-slate-900">Smart groups &amp; custom km splits</p>
+              <p className="text-xs text-slate-500">
+                Auto-matches your smallest SplitEco group (or splits directly) by equal, %, or per-person km.
+              </p>
             </div>
           </div>
-          <div className="flex items-start gap-3 rounded-2xl bg-white p-3.5 shadow-sm">
-            <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-[#166534]" />
+          <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-white/95 p-3.5 shadow-xs">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#166534]">
+              <Wallet className="h-4.5 w-4.5" />
+            </span>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Unified balances &amp; 1-tap UPI</p>
-              <p className="text-xs text-slate-500">Every fuel split lands in SplitEco so balances stay in one place.</p>
+              <p className="text-sm font-bold text-slate-900">Unified balances &amp; 1-tap UPI</p>
+              <p className="text-xs text-slate-500">
+                Every fuel split lands in SplitEco so your group balances stay in one place.
+              </p>
             </div>
           </div>
         </div>
@@ -73,11 +85,12 @@ export default function LandingPage() {
             type="button"
             disabled={signingIn}
             onClick={signInWithSplitEco}
-            className="w-full rounded-2xl bg-[#166534] py-4 text-base font-bold text-white shadow-lg shadow-emerald-900/20 active:scale-[0.99] disabled:opacity-70"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#166534] py-4 text-base font-bold text-white shadow-lg shadow-emerald-900/20 transition active:scale-[0.99] hover:bg-[#15803d] disabled:opacity-70"
           >
             {signingIn ? "Connecting to SplitEco…" : "Continue with SplitEco"}
+            {!signingIn && <ArrowRight className="h-4.5 w-4.5" />}
           </button>
-          <p className="text-center text-[11px] text-slate-500">
+          <p className="text-center text-[11px] font-medium text-slate-500">
             Installable mobile PWA · 7-day dashboard photo proof
           </p>
         </div>

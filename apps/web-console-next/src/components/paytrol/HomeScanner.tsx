@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Camera, Image as ImageIcon, PencilLine, RefreshCw } from "lucide-react";
+import { Camera, Image as ImageIcon, Pause, PencilLine, Sparkles } from "lucide-react";
 import type { PaytrolExtractionResult } from "@saas/contracts/paytrol";
 import { createPaytrolApi } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
@@ -76,11 +76,9 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
           audio: false,
         });
       } catch {
-        // Fallback for devices without an explicit rear/environment camera
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
 
-      // If unmounted or paused while waiting for camera permission, release immediately
       if (!startingRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -113,7 +111,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     async (file: File) => {
       setReading(true);
       setCameraState("reading");
-      setStatusMessage("Reading instrument cluster with SplitEco AI…");
+      setStatusMessage("Reading From start, Trip & ODO…");
       const previewUrl = URL.createObjectURL(file);
       try {
         const result = await api.extractDashboard(file);
@@ -201,35 +199,37 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
   return (
     <section className="space-y-3">
-      <div className="relative aspect-[4/3.3] w-full overflow-hidden rounded-3xl bg-[#0b110e] shadow-md">
+      <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[28px] bg-[#0a120e] shadow-xl shadow-slate-900/15 ring-1 ring-black/10">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={`h-full w-full object-cover transition-opacity ${cameraActive ? "opacity-100" : "opacity-0"}`}
+          className={`h-full w-full object-cover transition-opacity duration-300 ${cameraActive ? "opacity-100" : "opacity-0"}`}
         />
 
         {!cameraActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-300">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(22,101,52,0.32),_rgba(10,18,14,0.96)_72%)] px-6 text-center text-white">
+            <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25">
               {starting ? (
                 <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-emerald-300/35 border-t-emerald-300" />
               ) : (
                 <Camera className="h-7 w-7" />
               )}
             </div>
-            <p className="text-base font-semibold">{starting ? "Opening camera…" : "Snap your trip meter"}</p>
-            <p className="mt-1 text-xs text-white/70">
-              Point at your dashboard&rsquo;s &ldquo;Since start&rdquo; distance &amp; average mileage.
+            <p className="text-base font-bold tracking-tight">
+              {starting ? "Opening viewfinder…" : "Snap your instrument cluster"}
+            </p>
+            <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-white/65">
+              AI detects &ldquo;From start&rdquo;, Trip A/B, ODO &amp; average km/L automatically.
             </p>
             {!starting && (
               <button
                 type="button"
                 onClick={() => void startCamera()}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#166534] px-5 py-2.5 text-sm font-semibold text-white shadow active:scale-95"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#166534] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 ring-1 ring-white/15 transition active:scale-95 hover:bg-[#15803d]"
               >
-                <Camera className="h-4 w-4" /> Start camera
+                <Camera className="h-4 w-4" /> Open camera
               </button>
             )}
           </div>
@@ -237,33 +237,64 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
         {cameraActive && (
           <>
-            <div className="pointer-events-none absolute inset-4 rounded-2xl border-2 border-dashed border-emerald-400/60" />
-            <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
-              <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur">
-                {reading ? "Extracting readings…" : "Tap Capture below"}
+            {/* Precision 4-corner reticle HUD */}
+            <div className="pointer-events-none absolute inset-5">
+              <span className="absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-[3px] border-l-[3px] border-emerald-400/90" />
+              <span className="absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-[3px] border-r-[3px] border-emerald-400/90" />
+              <span className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-emerald-400/90" />
+              <span className="absolute bottom-0 right-0 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-emerald-400/90" />
+            </div>
+
+            {/* Top HUD bar */}
+            <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md ring-1 ring-white/10">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                Align trip meter &amp; km/L
               </span>
               <button
                 type="button"
                 onClick={stopCamera}
-                className="rounded-full bg-black/60 p-2 text-white backdrop-blur active:scale-95"
-                aria-label="Stop camera"
+                className="rounded-full bg-black/55 p-2 text-white/90 backdrop-blur-md ring-1 ring-white/10 transition active:scale-95 hover:bg-black/75"
+                aria-label="Pause camera"
+                title="Pause camera"
               >
-                <RefreshCw className="h-4 w-4" />
+                <Pause className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            {/* Direct on-viewfinder shutter button */}
+            {!reading && (
+              <div className="absolute bottom-3.5 inset-x-0 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => void captureFrame()}
+                  aria-label="Capture dashboard photo"
+                  className="group inline-flex items-center gap-2 rounded-full bg-white/95 pl-2.5 pr-4 py-1.5 text-xs font-bold text-slate-900 shadow-lg backdrop-blur-md transition active:scale-95 hover:bg-white"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#166534] text-white transition group-active:scale-90">
+                    <Camera className="h-3.5 w-3.5" />
+                  </span>
+                  Capture meter
+                </button>
+              </div>
+            )}
           </>
         )}
 
         {reading && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/65 text-white backdrop-blur-sm">
-            <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/30 border-t-emerald-400" />
-            <p className="mt-3 text-sm font-medium">{statusMessage ?? "Reading dashboard…"}</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 px-6 text-center text-white backdrop-blur-md">
+            <div className="relative flex h-14 w-14 items-center justify-center">
+              <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-emerald-400/25 border-t-emerald-400" />
+              <Sparkles className="h-5 w-5 text-emerald-300" />
+            </div>
+            <p className="mt-3.5 text-sm font-bold tracking-tight">{statusMessage ?? "Reading dashboard…"}</p>
+            <p className="mt-1 text-[11px] text-white/65">Extracting distance &amp; mileage with SplitEco AI</p>
           </div>
         )}
       </div>
 
       {cameraError && (
-        <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
           {cameraError}
         </p>
       )}
@@ -284,7 +315,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
           type="button"
           disabled={reading}
           onClick={() => fileInputRef.current?.click()}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 py-3 text-sm font-semibold text-slate-800 shadow-sm active:scale-[0.98]"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-3 text-sm font-semibold text-slate-800 shadow-xs transition active:scale-[0.98] hover:border-slate-300 disabled:opacity-50"
         >
           <ImageIcon className="h-4 w-4 text-[#166534]" /> Choose photo
         </button>
@@ -292,7 +323,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
           type="button"
           disabled={reading}
           onClick={onManualEntry}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 py-3 text-sm font-semibold text-slate-800 shadow-sm active:scale-[0.98]"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-3 text-sm font-semibold text-slate-800 shadow-xs transition active:scale-[0.98] hover:border-slate-300 disabled:opacity-50"
         >
           <PencilLine className="h-4 w-4 text-[#166534]" /> Enter manually
         </button>

@@ -3,10 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Fuel } from "lucide-react";
+import { ChevronRight, Fuel, Route, Sparkles } from "lucide-react";
 import type { PaytrolExtractionResult, PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
-import { MobileShell } from "@/components/paytrol/MobileShell";
+import { Avatar } from "@/components/paytrol/Avatar";
 import { HomeScanner } from "@/components/paytrol/HomeScanner";
+import { MobileShell } from "@/components/paytrol/MobileShell";
+import { Toast } from "@/components/paytrol/Toast";
 import { TripSheet } from "@/components/paytrol/TripSheet";
 import { createPaytrolApi, formatMoney, PaytrolApiError } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
@@ -23,6 +25,7 @@ export default function HomePage() {
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [extraction, setExtraction] = React.useState<PaytrolExtractionResult | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
     if (!token) return;
@@ -52,20 +55,33 @@ export default function HomePage() {
 
   const currency = profile?.currency || "INR";
 
+  const stats = React.useMemo(() => {
+    const totalCost = trips.reduce((acc, t) => acc + t.totalCost, 0);
+    const totalKm = trips.reduce((acc, t) => acc + t.distanceKm, 0);
+    return { totalCost, totalKm };
+  }, [trips]);
+
   return (
     <MobileShell>
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+
       <div className="space-y-5">
         <header className="flex items-center justify-between pt-1">
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Paytrol</h1>
-            <p className="text-xs text-slate-500">
-              {profile ? `${profile.displayName} · ${profile.defaultFuelType.toUpperCase()}` : "SplitEco fuel splitter"}
-            </p>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#166534] text-white shadow-sm shadow-emerald-900/20">
+              <Fuel className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">Paytrol</h1>
+              <p className="text-[11px] font-medium text-slate-500">
+                {profile ? `${profile.displayName} · ${profile.defaultFuelType.toUpperCase()}` : "SplitEco fuel splitter"}
+              </p>
+            </div>
           </div>
           {profile && profile.lastFuelPrice > 0 && (
             <Link
               href="/profile"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#166534] shadow-sm border border-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-bold text-[#166534] shadow-xs transition active:scale-95 tabular-nums"
             >
               <Fuel className="h-3.5 w-3.5" />
               {formatMoney(profile.lastFuelPrice, currency)}/L
@@ -87,6 +103,25 @@ export default function HomePage() {
           }}
         />
 
+        {trips.length > 0 && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-xs">
+              <p className="text-[11px] font-medium text-slate-500">Total fuel split</p>
+              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">
+                {formatMoney(stats.totalCost, currency)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-xs">
+              <p className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                <Route className="h-3 w-3 text-[#166534]" /> Distance logged
+              </p>
+              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">
+                {stats.totalKm.toFixed(1)} km
+              </p>
+            </div>
+          </div>
+        )}
+
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-800">Recent fuel splits</h2>
@@ -96,10 +131,13 @@ export default function HomePage() {
           </div>
 
           {trips.length === 0 ? (
-            <div className="rounded-2xl bg-white p-5 text-center shadow-sm border border-slate-200/70">
-              <p className="text-sm font-semibold text-slate-800">No trips logged yet</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Snap your instrument cluster above or tap Enter manually to split your first drive to SplitEco.
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 text-center shadow-xs">
+              <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-[#166534]">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-bold text-slate-800">Ready for your first trip</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Capture your trip meter above or enter manually — Paytrol splits and syncs straight to SplitEco.
               </p>
             </div>
           ) : (
@@ -108,19 +146,33 @@ export default function HomePage() {
                 <Link
                   key={trip.id}
                   href="/history"
-                  className="flex items-center justify-between rounded-2xl bg-white p-3.5 shadow-sm border border-slate-200/70 active:scale-[0.99]"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs transition active:scale-[0.99] hover:border-slate-300"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900">
-                      {trip.name || `${trip.distanceKm} km drive`}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {trip.splitecoGroupName} · {trip.participants.length} riders · {trip.fuelUsedLiters} L
-                    </p>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-bold text-slate-900">
+                        {trip.name || `${trip.distanceKm} km drive`}
+                      </p>
+                      <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
+                        {trip.splitecoGroupName}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex -space-x-1.5">
+                        {trip.participants.slice(0, 4).map((p) => (
+                          <Avatar key={p.sub} name={p.displayName} seed={p.sub} size="xs" className="ring-2 ring-white" />
+                        ))}
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500 tabular-nums">
+                        {trip.distanceKm} km · {trip.fuelUsedLiters} L
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-extrabold text-[#166534]">{formatMoney(trip.totalCost, currency)}</p>
-                    <p className="text-[11px] text-slate-400">Synced</p>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-extrabold text-[#166534] tabular-nums">
+                      {formatMoney(trip.totalCost, currency)}
+                    </p>
+                    <p className="text-[10px] font-medium text-slate-400">Synced</p>
                   </div>
                 </Link>
               ))}
@@ -136,7 +188,10 @@ export default function HomePage() {
         groups={groups}
         trips={trips}
         onGroupsChanged={() => void loadData()}
-        onSaved={(saved) => setTrips((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)])}
+        onSaved={(saved) => {
+          setTrips((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+          setToast(`Split ${formatMoney(saved.totalCost, currency)} · ${saved.splitecoGroupName}`);
+        }}
         extraction={extraction}
         localPreviewUrl={previewUrl}
       />
