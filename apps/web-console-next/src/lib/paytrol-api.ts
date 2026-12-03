@@ -6,7 +6,10 @@ import type {
   PaytrolExtractionResult,
   PaytrolGroup,
   PaytrolProfile,
+  PaytrolSettlement,
   PaytrolTrip,
+  PaytrolVehicle,
+  SettlementMethod,
   SplitMode,
 } from "@saas/contracts/paytrol";
 
@@ -146,6 +149,51 @@ export function createPaytrolApi(baseUrl: string, token: string | null) {
       }),
 
     getBalances: () => request<PaytrolBalancesResponse>("/v1/paytrol/balances"),
+
+    listVehicles: () => request<{ vehicles: PaytrolVehicle[] }>("/v1/paytrol/vehicles").then((d) => d.vehicles),
+    createVehicle: (body: {
+      name: string;
+      fuelType: FuelType;
+      defaultMileage?: number;
+      defaultPrice?: number;
+      isDefault?: boolean;
+    }) =>
+      request<{ vehicle: PaytrolVehicle }>("/v1/paytrol/vehicles", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then((d) => d.vehicle),
+    updateVehicle: (
+      vehicleId: string,
+      body: {
+        name?: string;
+        fuelType?: FuelType;
+        defaultMileage?: number;
+        defaultPrice?: number;
+        isDefault?: boolean;
+      },
+    ) =>
+      request<{ vehicle: PaytrolVehicle }>(`/v1/paytrol/vehicles/${encodeURIComponent(vehicleId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }).then((d) => d.vehicle),
+    deleteVehicle: (vehicleId: string) =>
+      request<{ id: string }>(`/v1/paytrol/vehicles/${encodeURIComponent(vehicleId)}`, {
+        method: "DELETE",
+      }),
+
+    createSettlement: (body: {
+      groupId: string | null;
+      fromUserId: string;
+      toUserId: string;
+      amountCents: number;
+      currency: string;
+      paymentMethod: SettlementMethod;
+      note?: string;
+    }) =>
+      request<{ settlement: PaytrolSettlement }>("/v1/paytrol/settlements", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }).then((d) => d.settlement),
 
     extractDashboard: (file: File) => {
       const form = new FormData();

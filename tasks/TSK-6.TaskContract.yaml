@@ -1,0 +1,17 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-6
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Multiple vehicles with Electric (EV) replacing CNG, authenticated dashboard photo viewer, SplitEco UPI ID & avatars, and direct settle-up from Paytrol
+  components:
+    - contracts
+    - projects-worker
+    - web-console-next
+  acceptance:
+    - Users can save, switch, set default, and delete multiple vehicles (Petrol, Diesel, Electric) with EV units (km/kWh, ₹/kWh)
+    - Dashboard photos render reliably in TripSheet and History via authenticated fetch
+    - Balances show SplitEco avatars, real payee UPI IDs in upi://pay links, and allow direct settle-up synced to SplitEco
+    - All tests, typecheck, and Next.js build pass

@@ -87,6 +87,22 @@ describe("Paytrol fuel math & splitters", () => {
         amountCents: 3000,
       },
     ]);
+
+    const settled = computePaytrolGroupBalances(
+      [
+        {
+          creatorSub: "sub_me",
+          creatorName: "Marvel",
+          participants: [
+            { sub: "sub_me", displayName: "Marvel", shareAmount: 50 },
+            { sub: "sub_a", displayName: "Rahul", shareAmount: 50 },
+          ],
+        },
+      ],
+      "INR",
+      [{ fromUserId: "sub_a", toUserId: "sub_me", amountCents: 5000 }],
+    );
+    expect(settled.transfers).toEqual([]);
   });
 });
 

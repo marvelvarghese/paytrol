@@ -1,8 +1,34 @@
 // Wire contracts for Paytrol (SplitEco-connected mobile-native fuel cost splitter).
 
-export type FuelType = "petrol" | "diesel" | "cng";
+export type FuelType = "petrol" | "diesel" | "electric";
 export type SplitMode = "equal" | "custom" | "distance";
 export type ExtractionConfidence = "high" | "medium" | "low";
+export type SettlementMethod = "upi" | "cash" | "bank_transfer";
+
+export interface PaytrolVehicle {
+  id: string;
+  name: string;
+  fuelType: FuelType;
+  /** km/L for petrol/diesel, km/kWh for electric */
+  defaultMileage: number;
+  /** price/L for petrol/diesel, price/kWh for electric */
+  defaultPrice: number;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaytrolSettlement {
+  id: string;
+  groupId: string | null;
+  fromUserId: string;
+  toUserId: string;
+  currency: string;
+  amountCents: number;
+  paymentMethod: SettlementMethod;
+  note: string | null;
+  settledAt: string;
+}
 
 export interface DetectedDashboardTrip {
   label: string;
@@ -39,6 +65,7 @@ export interface PaytrolGroupMember {
   userId: string;
   displayName: string;
   email: string | null;
+  avatarUrl?: string | null;
   role: "admin" | "member";
   isPlaceholder: boolean;
 }
@@ -109,8 +136,11 @@ export interface PaytrolGroupBalanceSummary {
   transfers: Array<{
     fromUserId: string;
     fromName: string;
+    fromAvatarUrl?: string | null;
     toUserId: string;
     toName: string;
+    toAvatarUrl?: string | null;
+    toUpiId?: string | null;
     currency: string;
     amountCents: number;
   }>;

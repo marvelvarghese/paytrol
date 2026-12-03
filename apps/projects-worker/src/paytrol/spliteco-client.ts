@@ -25,8 +25,29 @@ export interface SplitecoMember {
   userId: string;
   displayName: string;
   email: string | null;
+  avatarUrl: string | null;
   role: SplitecoRole;
   joinedAt: string | null;
+}
+
+export interface SplitecoPaymentHandle {
+  userId: string;
+  upiId: string;
+}
+
+export interface SplitecoSettlementBody {
+  groupId: string | null;
+  fromUserId: string;
+  toUserId: string;
+  currency: string;
+  amountCents: number;
+  paymentMethod: "upi" | "cash" | "bank_transfer";
+  note: string | null;
+}
+
+export interface SplitecoSettlementResult {
+  id: string;
+  settledAt: string;
 }
 
 export interface SplitecoGroup {
@@ -114,6 +135,8 @@ export interface SplitecoSession {
     idempotencyKey: string,
   ): Promise<SplitecoResult<SplitecoExpense>>;
   deleteExpense(expenseId: string, idempotencyKey: string): Promise<SplitecoResult<SplitecoExpense>>;
+  listPaymentHandles(): Promise<SplitecoResult<SplitecoPaymentHandle[]>>;
+  createSettlement(body: SplitecoSettlementBody, idempotencyKey: string): Promise<SplitecoResult<SplitecoSettlementResult>>;
   /** POST /v1/organizations/{org}/splits/scan with hint: "odometer". */
   scanOdometer(imageBase64: string, mediaType: string): Promise<SplitecoResult<SplitecoOdometerScan | null>>;
   resolveSub(): Promise<string | null>;
@@ -131,6 +154,7 @@ function parseMember(v: unknown): SplitecoMember | null {
     userId: v.userId,
     displayName: typeof v.displayName === "string" ? v.displayName : "",
     email: typeof v.email === "string" ? v.email : null,
+    avatarUrl: typeof v.avatarUrl === "string" && v.avatarUrl ? v.avatarUrl : null,
     role: v.role === "admin" ? "admin" : "member",
     joinedAt: typeof v.joinedAt === "string" ? v.joinedAt : null,
   };
@@ -474,6 +498,31 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
         getExpense: (id) => expenseCall("GET", e(id)),
         updateExpense: (id, body, key) => expenseCall("PATCH", e(id), body, key),
         deleteExpense: (id, key) => expenseCall("DELETE", e(id), undefined, key),
+        async listPaymentHandles() {
+          const r = await splits("GET", "/payment-handles");
+          if (!r.ok) return r;
+          const raw = Array.isArray(r.value.handles) ? r.value.handles : [];
+          const handles: SplitecoPaymentHandle[] = [];
+          for (const h of raw) {
+            if (isRecord(h) && typeof h.userId === "string" && typeof h.upiId === "string" && h.upiId.trim()) {
+              handles.push({ userId: h.userId, upiId: h.upiId.trim() });
+            }
+          }
+          return { ok: true, value: handles };
+        },
+        async createSettlement(body, key) {
+          const r = await splits("POST", "/settlements", body, key);
+          if (!r.ok) return r;
+          const stl = isRecord(r.value.settlement) ? r.value.settlement : null;
+          if (!stl || typeof stl.id !== "string") return fail("unavailable", "Bad SplitEco settlement response");
+          return {
+            ok: true,
+            value: {
+              id: stl.id,
+              settledAt: typeof stl.settledAt === "string" ? stl.settledAt : new Date().toISOString(),
+            },
+          };
+        },
         async scanOdometer(imageBase64, mediaType) {
           const r = await splits("POST", "/scan", {
             image: imageBase64,

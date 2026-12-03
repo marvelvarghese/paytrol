@@ -5,8 +5,11 @@ import type {
   PaytrolBalancesResponse,
   PaytrolGroup,
   PaytrolProfile,
+  PaytrolSettlement,
   PaytrolTrip,
   PaytrolTripParticipant,
+  PaytrolVehicle,
+  SettlementMethod,
   SplitMode,
 } from "@saas/contracts/paytrol";
 import type { Env } from "../env.js";
@@ -20,6 +23,7 @@ import {
   splitByPercentages,
   splitEqually,
   toMinorUnits,
+  type PaytrolBalanceSettlementInput,
   type PaytrolBalanceTripInput,
 } from "./money.js";
 import {
@@ -32,6 +36,8 @@ import {
 } from "./spliteco-client.js";
 
 let trackedGroupsTableEnsured = false;
+let vehiclesTableEnsured = false;
+let settlementsTableEnsured = false;
 
 export interface PaytrolActor {
   userId: string;
@@ -83,6 +89,7 @@ function mapGroup(g: SplitecoGroup): PaytrolGroup {
       userId: m.userId,
       displayName: m.displayName || m.email || "Member",
       email: m.email,
+      avatarUrl: m.avatarUrl ?? null,
       role: m.role,
       isPlaceholder: m.userId.startsWith("frn_"),
     })),
@@ -135,7 +142,20 @@ function buildFuelExpenseBody(input: {
 }
 
 function parseFuelType(v: unknown): FuelType | null {
-  return v === "petrol" || v === "diesel" || v === "cng" ? v : null;
+  return v === "petrol" || v === "diesel" || v === "electric" ? v : null;
+}
+
+function rowToVehicle(row: Record<string, unknown>): PaytrolVehicle {
+  return {
+    id: String(row.id),
+    name: String(row.name || "My Vehicle"),
+    fuelType: parseFuelType(row.fuel_type) ?? "petrol",
+    defaultMileage: Number(row.default_mileage ?? 0),
+    defaultPrice: Number(row.default_price ?? 0),
+    isDefault: Number(row.is_default ?? 0) === 1,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
 }
 
 function rowToTrip(row: Record<string, unknown>, apiOrigin: string): PaytrolTrip {
@@ -512,15 +532,270 @@ export async function handlePaytrolRoute(
     return successResponse({ group: mapGroup(res.value) }, requestId, 200);
   }
 
-  // ── Balances (computed strictly from Paytrol fuel trips) ─────
+  // ── Vehicles (multi-vehicle including Electric / EV) ─────────
+  const ensureVehiclesTable = async () => {
+    if (vehiclesTableEnsured) return;
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS paytrol_vehicles (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          fuel_type TEXT NOT NULL,
+          default_mileage REAL NOT NULL DEFAULT 0,
+          default_price REAL NOT NULL DEFAULT 0,
+          is_default INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`,
+      )
+      .run();
+    vehiclesTableEnsured = true;
+  };
+
+  const ensureSettlementsTable = async () => {
+    if (settlementsTableEnsured) return;
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS paytrol_settlements (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          spliteco_group_id TEXT NOT NULL DEFAULT '',
+          spliteco_settlement_id TEXT,
+          from_user_id TEXT NOT NULL,
+          to_user_id TEXT NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'INR',
+          amount_cents INTEGER NOT NULL,
+          payment_method TEXT NOT NULL DEFAULT 'upi',
+          note TEXT,
+          settled_at TEXT NOT NULL
+        )`,
+      )
+      .run();
+    settlementsTableEnsured = true;
+  };
+
+  if (pathname === "/v1/paytrol/vehicles") {
+    await ensureVehiclesTable();
+    if (request.method === "GET") {
+      const res = await db
+        .prepare("SELECT * FROM paytrol_vehicles WHERE user_id = ? ORDER BY is_default DESC, created_at ASC")
+        .bind(actor.userId)
+        .all<Record<string, unknown>>();
+      return successResponse({ vehicles: (res.results ?? []).map(rowToVehicle) }, requestId, 200);
+    }
+    if (request.method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return errorResponse("bad_request", "Invalid JSON body", 400, requestId);
+      }
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
+      if (!name) return errorResponse("validation_failed", "Vehicle name is required.", 400, requestId);
+      const fuelType = parseFuelType(body.fuelType) ?? "petrol";
+      const defaultMileage =
+        body.defaultMileage !== undefined && Number.isFinite(Number(body.defaultMileage)) && Number(body.defaultMileage) >= 0
+          ? Number(body.defaultMileage)
+          : 0;
+      const defaultPrice =
+        body.defaultPrice !== undefined && Number.isFinite(Number(body.defaultPrice)) && Number(body.defaultPrice) >= 0
+          ? Number(body.defaultPrice)
+          : 0;
+
+      const existingCount = await db
+        .prepare("SELECT COUNT(*) AS cnt FROM paytrol_vehicles WHERE user_id = ?")
+        .bind(actor.userId)
+        .first<{ cnt: number }>();
+      const makeDefault = body.isDefault === true || Number(existingCount?.cnt ?? 0) === 0;
+      if (makeDefault) {
+        await db.prepare("UPDATE paytrol_vehicles SET is_default = 0 WHERE user_id = ?").bind(actor.userId).run();
+      }
+      const id = randomId("veh");
+      const now = new Date().toISOString();
+      await db
+        .prepare(
+          `INSERT INTO paytrol_vehicles
+           (id, user_id, name, fuel_type, default_mileage, default_price, is_default, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(id, actor.userId, name, fuelType, defaultMileage, defaultPrice, makeDefault ? 1 : 0, now, now)
+        .run();
+      const created = await db
+        .prepare("SELECT * FROM paytrol_vehicles WHERE id = ?")
+        .bind(id)
+        .first<Record<string, unknown>>();
+      return successResponse({ vehicle: rowToVehicle(created!) }, requestId, 201);
+    }
+    return errorResponse("unsupported", "Method not allowed", 405, requestId);
+  }
+
+  const vehicleIdMatch = /^\/v1\/paytrol\/vehicles\/([^/]+)$/.exec(pathname);
+  if (vehicleIdMatch) {
+    await ensureVehiclesTable();
+    const vehicleId = decodeURIComponent(vehicleIdMatch[1]!);
+    const existing = await db
+      .prepare("SELECT * FROM paytrol_vehicles WHERE id = ? AND user_id = ?")
+      .bind(vehicleId, actor.userId)
+      .first<Record<string, unknown>>();
+    if (!existing) return errorResponse("not_found", "Vehicle not found.", 404, requestId);
+
+    if (request.method === "DELETE") {
+      await db.prepare("DELETE FROM paytrol_vehicles WHERE id = ? AND user_id = ?").bind(vehicleId, actor.userId).run();
+      if (Number(existing.is_default ?? 0) === 1) {
+        const next = await db
+          .prepare("SELECT id FROM paytrol_vehicles WHERE user_id = ? ORDER BY created_at ASC LIMIT 1")
+          .bind(actor.userId)
+          .first<{ id: string }>();
+        if (next) {
+          await db.prepare("UPDATE paytrol_vehicles SET is_default = 1 WHERE id = ?").bind(next.id).run();
+        }
+      }
+      return successResponse({ id: vehicleId }, requestId, 200);
+    }
+    if (request.method === "PATCH") {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return errorResponse("bad_request", "Invalid JSON body", 400, requestId);
+      }
+      const name =
+        typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 60) : String(existing.name);
+      const fuelType = parseFuelType(body.fuelType) ?? (parseFuelType(existing.fuel_type) ?? "petrol");
+      const defaultMileage =
+        body.defaultMileage !== undefined && Number.isFinite(Number(body.defaultMileage)) && Number(body.defaultMileage) >= 0
+          ? Number(body.defaultMileage)
+          : Number(existing.default_mileage ?? 0);
+      const defaultPrice =
+        body.defaultPrice !== undefined && Number.isFinite(Number(body.defaultPrice)) && Number(body.defaultPrice) >= 0
+          ? Number(body.defaultPrice)
+          : Number(existing.default_price ?? 0);
+      const makeDefault = body.isDefault === true ? 1 : Number(existing.is_default ?? 0);
+      if (body.isDefault === true) {
+        await db.prepare("UPDATE paytrol_vehicles SET is_default = 0 WHERE user_id = ?").bind(actor.userId).run();
+      }
+      const now = new Date().toISOString();
+      await db
+        .prepare(
+          `UPDATE paytrol_vehicles
+           SET name = ?, fuel_type = ?, default_mileage = ?, default_price = ?, is_default = ?, updated_at = ?
+           WHERE id = ? AND user_id = ?`,
+        )
+        .bind(name, fuelType, defaultMileage, defaultPrice, makeDefault, now, vehicleId, actor.userId)
+        .run();
+      const updated = await db
+        .prepare("SELECT * FROM paytrol_vehicles WHERE id = ?")
+        .bind(vehicleId)
+        .first<Record<string, unknown>>();
+      return successResponse({ vehicle: rowToVehicle(updated!) }, requestId, 200);
+    }
+    return errorResponse("unsupported", "Method not allowed", 405, requestId);
+  }
+
+  // ── Direct Settle-Up from Paytrol (synced to SplitEco) ───────
+  if (pathname === "/v1/paytrol/settlements") {
+    if (request.method !== "POST") return errorResponse("unsupported", "Method not allowed", 405, requestId);
+    await ensureSettlementsTable();
+    let body: {
+      groupId?: unknown;
+      fromUserId?: unknown;
+      toUserId?: unknown;
+      amountCents?: unknown;
+      currency?: unknown;
+      paymentMethod?: unknown;
+      note?: unknown;
+    };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return errorResponse("bad_request", "Invalid JSON body", 400, requestId);
+    }
+    const fromUserId = typeof body.fromUserId === "string" ? body.fromUserId.trim() : "";
+    const toUserId = typeof body.toUserId === "string" ? body.toUserId.trim() : "";
+    const amountCents = Math.round(Number(body.amountCents ?? 0));
+    if (!fromUserId || !toUserId || fromUserId === toUserId) {
+      return errorResponse("validation_failed", "Valid payer and recipient are required.", 400, requestId);
+    }
+    if (!Number.isFinite(amountCents) || amountCents <= 0) {
+      return errorResponse("validation_failed", "Settlement amount must be greater than zero.", 400, requestId);
+    }
+    const rawGroupId = typeof body.groupId === "string" ? body.groupId.trim() : "";
+    const groupId = rawGroupId && rawGroupId !== "__direct__" ? rawGroupId : null;
+    const currency =
+      typeof body.currency === "string" && /^[A-Z]{3}$/.test(body.currency.trim().toUpperCase())
+        ? body.currency.trim().toUpperCase()
+        : "INR";
+    const paymentMethod: SettlementMethod =
+      body.paymentMethod === "cash"
+        ? "cash"
+        : body.paymentMethod === "bank_transfer"
+          ? "bank_transfer"
+          : "upi";
+    const note =
+      typeof body.note === "string" && body.note.trim()
+        ? body.note.trim().slice(0, 140)
+        : "Settled via Paytrol";
+
+    const id = randomId("pst");
+    const stlRes = await spliteco.createSettlement(
+      { groupId, fromUserId, toUserId, currency, amountCents, paymentMethod, note },
+      `paytrol-stl-${id}`,
+    );
+    if (!stlRes.ok) return mapSplitecoError(stlRes.error, requestId);
+
+    const settledAt = stlRes.value.settledAt || new Date().toISOString();
+    await db
+      .prepare(
+        `INSERT INTO paytrol_settlements
+         (id, user_id, spliteco_group_id, spliteco_settlement_id, from_user_id, to_user_id, currency, amount_cents, payment_method, note, settled_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        id,
+        actor.userId,
+        groupId ?? "",
+        stlRes.value.id,
+        fromUserId,
+        toUserId,
+        currency,
+        amountCents,
+        paymentMethod,
+        note,
+        settledAt,
+      )
+      .run();
+
+    const settlement: PaytrolSettlement = {
+      id,
+      groupId,
+      fromUserId,
+      toUserId,
+      currency,
+      amountCents,
+      paymentMethod,
+      note,
+      settledAt,
+    };
+    return successResponse({ settlement }, requestId, 201);
+  }
+
+  // ── Balances (computed strictly from Paytrol fuel trips + Paytrol settlements) ─────
   if (pathname === "/v1/paytrol/balances") {
     if (request.method !== "GET") return errorResponse("unsupported", "Method not allowed", 405, requestId);
-    const [profileRow, tripsResult] = await Promise.all([
+    await ensureSettlementsTable();
+    const [profileRow, tripsResult, settlementsResult, handlesRes, groupsRes] = await Promise.all([
       ensureProfile(db, actor, null),
       db
         .prepare("SELECT * FROM paytrol_trips WHERE creator_uid = ? ORDER BY created_at DESC LIMIT 500")
         .bind(actor.userId)
         .all<Record<string, unknown>>(),
+      db
+        .prepare("SELECT * FROM paytrol_settlements WHERE user_id = ? ORDER BY settled_at DESC LIMIT 500")
+        .bind(actor.userId)
+        .all<Record<string, unknown>>(),
+      spliteco.listPaymentHandles().catch(() => ({ ok: false as const, error: { kind: "unavailable" as const, message: "" } })),
+      spliteco.listGroups().catch(() => ({ ok: false as const, error: { kind: "unavailable" as const, message: "" } })),
     ]);
 
     const currentSub =
@@ -531,9 +806,28 @@ export async function handlePaytrolRoute(
     const orgSlug = getCachedSplitecoOrgSlug(actor.userId);
     const currency = String(profileRow.currency || "INR");
 
+    const upiByUser = new Map<string, string>();
+    if (handlesRes.ok) {
+      for (const h of handlesRes.value) upiByUser.set(h.userId, h.upiId);
+    }
+    const avatarByUser = new Map<string, string>();
+    if (groupsRes.ok) {
+      for (const g of groupsRes.value) {
+        for (const m of g.members) {
+          if (m.avatarUrl && !avatarByUser.has(m.userId)) avatarByUser.set(m.userId, m.avatarUrl);
+        }
+      }
+    }
+
     const grouped = new Map<
       string,
-      { groupId: string; groupName: string; isDirect: boolean; trips: PaytrolBalanceTripInput[] }
+      {
+        groupId: string;
+        groupName: string;
+        isDirect: boolean;
+        trips: PaytrolBalanceTripInput[];
+        settlements: PaytrolBalanceSettlementInput[];
+      }
     >();
 
     for (const row of tripsResult.results ?? []) {
@@ -557,6 +851,7 @@ export async function handlePaytrolRoute(
         groupName,
         isDirect,
         trips: [],
+        settlements: [],
       };
       bucket.trips.push({
         creatorSub: String(row.creator_sub || currentSub || actor.userId),
@@ -570,8 +865,21 @@ export async function handlePaytrolRoute(
       grouped.set(key, bucket);
     }
 
+    for (const srow of settlementsResult.results ?? []) {
+      const rawGid = typeof srow.spliteco_group_id === "string" ? srow.spliteco_group_id.trim() : "";
+      const key = rawGid || "__direct__";
+      const bucket = grouped.get(key);
+      if (bucket) {
+        bucket.settlements.push({
+          fromUserId: String(srow.from_user_id),
+          toUserId: String(srow.to_user_id),
+          amountCents: Number(srow.amount_cents ?? 0),
+        });
+      }
+    }
+
     const summaries = [...grouped.values()].map((bucket) => {
-      const computed = computePaytrolGroupBalances(bucket.trips, currency);
+      const computed = computePaytrolGroupBalances(bucket.trips, currency, bucket.settlements);
       return {
         groupId: bucket.groupId,
         groupName: bucket.groupName,
@@ -580,7 +888,12 @@ export async function handlePaytrolRoute(
             ? `${webBase}${orgSlug ? `/${orgSlug}` : ""}/groups/${encodeURIComponent(bucket.groupId)}`
             : null,
         members: computed.members,
-        transfers: computed.transfers,
+        transfers: computed.transfers.map((t) => ({
+          ...t,
+          fromAvatarUrl: avatarByUser.get(t.fromUserId) ?? null,
+          toAvatarUrl: avatarByUser.get(t.toUserId) ?? null,
+          toUpiId: upiByUser.get(t.toUserId) ?? null,
+        })),
       };
     });
 

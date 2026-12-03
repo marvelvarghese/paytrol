@@ -10,7 +10,7 @@ import { useSession } from "@/lib/session";
 const FUEL_TYPES: Array<{ id: FuelType; label: string }> = [
   { id: "petrol", label: "Petrol" },
   { id: "diesel", label: "Diesel" },
-  { id: "cng", label: "CNG" },
+  { id: "electric", label: "⚡ Electric" },
 ];
 
 const CURRENCIES = ["INR", "USD", "EUR", "GBP"];
@@ -99,7 +99,9 @@ export default function SetupPage() {
               </select>
             </label>
             <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Fuel price ({currencySymbol(currency)}/L)</span>
+              <span className="text-xs font-semibold text-slate-700">
+                {fuelType === "electric" ? `Rate (${currencySymbol(currency)}/kWh)` : `Fuel price (${currencySymbol(currency)}/L)`}
+              </span>
               <input
                 type="number"
                 step="0.01"
