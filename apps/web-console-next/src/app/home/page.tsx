@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Fuel, Route, Sparkles } from "lucide-react";
+import { Bell, Car, ChevronRight, Plus, Route } from "lucide-react";
 import type {
   PaytrolExtractionResult,
   PaytrolGroup,
@@ -40,6 +40,18 @@ export default function HomePage() {
   const [extraction, setExtraction] = React.useState<PaytrolExtractionResult | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
+  const [presetGroupId, setPresetGroupId] = React.useState<string | null>(null);
+
+  // /home?group=<id> (from a group's "New trip") opens the sheet with that crew ticked.
+  React.useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("group");
+    if (!id) return;
+    setPresetGroupId(id);
+    setExtraction(null);
+    setPreviewUrl(null);
+    setSheetOpen(true);
+    window.history.replaceState(null, "", "/home");
+  }, []);
 
   const loadData = React.useCallback(async () => {
     if (!token) return;
@@ -82,39 +94,92 @@ export default function HomePage() {
 
   const currency = profile?.currency || "INR";
 
-  const stats = React.useMemo(() => {
-    const totalCost = trips.reduce((acc, t) => acc + t.totalCost, 0);
-    const totalKm = trips.reduce((acc, t) => acc + t.distanceKm, 0);
-    return { totalCost, totalKm };
-  }, [trips]);
+  const activeVehicle = React.useMemo(
+    () => vehicles.find((v) => v.isDefault) ?? vehicles[0] ?? null,
+    [vehicles],
+  );
+
+  const pickVehicle = React.useCallback(
+    async (v: PaytrolVehicle) => {
+      if (v.isDefault) return;
+      const next = vehicles.map((x) => ({ ...x, isDefault: x.id === v.id }));
+      setVehicles(next);
+      writePaytrolCache(token, "vehicles", next);
+      try {
+        await api.updateVehicle(v.id, { isDefault: true });
+      } catch {
+        setToast("Couldn't switch vehicle");
+        void loadData();
+      }
+    },
+    [api, token, vehicles, loadData],
+  );
 
   return (
     <MobileShell>
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
-      <div className="space-y-5">
-        <header className="flex items-center justify-between pt-1">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#166534] text-white shadow-sm shadow-emerald-900/20">
-              <Fuel className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">Paytrol</h1>
-              <p className="text-[11px] font-medium text-slate-500">
-                {profile ? `${profile.displayName} · ${profile.defaultFuelType.toUpperCase()}` : "SplitEco fuel splitter"}
-              </p>
-            </div>
-          </div>
-          {profile && profile.lastFuelPrice > 0 && (
-            <Link
-              href="/profile"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-bold text-[#166534] shadow-xs transition active:scale-95 tabular-nums"
-            >
-              <Fuel className="h-3.5 w-3.5" />
-              {formatMoney(profile.lastFuelPrice, currency)}/L
+      <div className="space-y-4">
+        <header className="flex items-center justify-between pt-2">
+          <span className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+              <path d="M12 2C8 7 5.5 10.5 5.5 14a6.5 6.5 0 0 0 13 0C18.5 10.5 16 7 12 2z" fill="currentColor" />
+            </svg>
+            Paytrol
+          </span>
+          <span className="flex items-center gap-2.5">
+            <Link href="/balances" aria-label="Balances" className="pt-rb">
+              <Bell className="h-5 w-5" strokeWidth={1.8} />
             </Link>
-          )}
+            <Link href="/profile" aria-label="Profile" className="rounded-full shadow-[0_2px_10px_var(--pt-shadow)]">
+              <Avatar name={profile?.displayName ?? "You"} seed={profile?.userId ?? "me"} src={profile?.photoUrl ?? null} size="lg" />
+            </Link>
+          </span>
         </header>
+
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="text-[26px] font-medium tracking-[-0.03em]">
+            Hey, {(profile?.displayName ?? "").split(" ")[0] || "there"}
+          </h1>
+          {activeVehicle ? (
+            <span className="text-[13px] text-[var(--pt-mut)] tabular-nums">
+              {formatMoney(activeVehicle.defaultPrice, currency)}/{activeVehicle.fuelType === "electric" ? "kWh" : "L"} ·{" "}
+              {activeVehicle.defaultMileage} {activeVehicle.fuelType === "electric" ? "km/kWh" : "km/L"}
+            </span>
+          ) : profile && profile.lastFuelPrice > 0 ? (
+            <span className="text-[13px] text-[var(--pt-mut)] tabular-nums">{formatMoney(profile.lastFuelPrice, currency)}/L</span>
+          ) : null}
+        </div>
+
+        <div role="radiogroup" aria-label="Vehicle" className="-mx-[22px] flex gap-2 overflow-x-auto px-[22px] pb-1 scrollbar-none">
+          {vehicles.map((v) => {
+            const on = v.id === activeVehicle?.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => void pickVehicle(v)}
+                className={
+                  on
+                    ? "pt-pill pt-blk h-9 px-3.5 text-sm"
+                    : "pt-pill h-9 px-3.5 text-sm bg-[var(--pt-glass)] border border-[var(--pt-glass-line)] shadow-none"
+                }
+              >
+                <Car className="h-4 w-4" />
+                {v.name}
+              </button>
+            );
+          })}
+          <Link
+            href="/profile#vehicles"
+            aria-label="Add vehicle"
+            className="pt-rb h-9 w-9 bg-[var(--pt-glass)] border border-[var(--pt-glass-line)] shadow-none"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+          </Link>
+        </div>
 
         <HomeScanner
           paused={sheetOpen}
@@ -130,79 +195,50 @@ export default function HomePage() {
           }}
         />
 
-        {trips.length > 0 && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-xs">
-              <p className="text-[11px] font-medium text-slate-500">Total fuel split</p>
-              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">
-                {formatMoney(stats.totalCost, currency)}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-xs">
-              <p className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                <Route className="h-3 w-3 text-[#166534]" /> Distance logged
-              </p>
-              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">
-                {stats.totalKm.toFixed(1)} km
-              </p>
-            </div>
-          </div>
-        )}
-
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-800">Recent fuel splits</h2>
-            <Link href="/history" className="inline-flex items-center text-xs font-semibold text-[#166534]">
-              All trips <ChevronRight className="h-3.5 w-3.5" />
+        <section className="pt-sheet -mx-[22px] px-[22px] pb-4 pt-2">
+          <div className="mx-auto h-1 w-[38px] rounded-full bg-[var(--pt-line)]" />
+          <div className="flex items-center justify-between pt-3 pb-1">
+            <span className="w-9" />
+            <h2 className="text-lg font-medium">Recent trips</h2>
+            <Link href="/history" aria-label="All trips" className="pt-rb h-9 w-9 bg-[var(--pt-soft)] shadow-none">
+              <ChevronRight className="h-[18px] w-[18px]" />
             </Link>
           </div>
 
           {trips.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 text-center shadow-xs">
-              <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-[#166534]">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <p className="text-sm font-bold text-slate-800">Ready for your first trip</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                Capture your trip meter above or enter manually — Paytrol splits and syncs straight to SplitEco.
-              </p>
-            </div>
+            <p className="py-6 text-center text-sm text-[var(--pt-mut)]">No trips yet</p>
           ) : (
-            <div className="space-y-2">
-              {trips.slice(0, 3).map((trip) => (
-                <Link
-                  key={trip.id}
-                  href="/history"
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs transition active:scale-[0.99] hover:border-slate-300"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {trip.name || `${trip.distanceKm} km drive`}
-                      </p>
-                      <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
-                        {trip.splitecoGroupName}
+            <div>
+              {trips.slice(0, 3).map((trip) => {
+                const mine = trip.creatorSub === profile?.splitecoSub;
+                return (
+                  <Link key={trip.id} href="/history" className="flex items-center gap-3 py-2.5">
+                    <span className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[var(--pt-soft)]">
+                      {trip.participants.length > 1 ? (
+                        <span className="flex -space-x-2">
+                          {trip.participants.slice(0, 3).map((p) => (
+                            <Avatar key={p.sub} name={p.displayName} seed={p.sub} size="xs" className="ring-2 ring-[var(--pt-card)]" />
+                          ))}
+                        </span>
+                      ) : (
+                        <Route className="h-5 w-5" strokeWidth={1.8} />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-semibold">{trip.name || `${trip.distanceKm} km drive`}</span>
+                      <span className="block truncate text-xs text-[var(--pt-mut)]">
+                        {trip.distanceKm} km · {trip.participants.map((p) => p.displayName.split(" ")[0]).join(", ")}
                       </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex -space-x-1.5">
-                        {trip.participants.slice(0, 4).map((p) => (
-                          <Avatar key={p.sub} name={p.displayName} seed={p.sub} size="xs" className="ring-2 ring-white" />
-                        ))}
-                      </div>
-                      <p className="truncate text-[11px] text-slate-500 tabular-nums">
-                        {trip.distanceKm} km · {trip.fuelUsedLiters} L
-                      </p>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-extrabold text-[#166534] tabular-nums">
-                      {formatMoney(trip.totalCost, currency)}
-                    </p>
-                    <p className="text-[10px] font-medium text-slate-400">Synced</p>
-                  </div>
-                </Link>
-              ))}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-base font-semibold tabular-nums">{formatMoney(trip.totalCost, currency)}</span>
+                      <span className={`block text-xs font-semibold ${mine ? "text-[var(--pt-pos)]" : "text-[var(--pt-neg)]"}`}>
+                        {mine ? "You paid" : "Your share"}
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
@@ -210,7 +246,11 @@ export default function HomePage() {
 
       <TripSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        onClose={() => {
+          setSheetOpen(false);
+          setPresetGroupId(null);
+        }}
+        presetGroupId={presetGroupId}
         profile={profile}
         groups={groups}
         allGroups={allGroups}

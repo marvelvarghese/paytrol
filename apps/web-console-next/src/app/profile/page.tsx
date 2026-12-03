@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Car, CheckCircle2, ExternalLink, Fuel, LogOut, Plus, Star, Trash2, Zap } from "lucide-react";
+import { Car, CheckCircle2, ExternalLink, Fuel, LogOut, Moon, Plus, Star, Trash2, Zap } from "lucide-react";
 import type { FuelType, PaytrolGroup, PaytrolProfile, PaytrolVehicle } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
+import { PT_ACCENTS, usePaytrolTheme } from "@/components/paytrol/PaytrolTheme";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
 import { clearPaytrolCache, readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
@@ -21,6 +22,7 @@ export default function ProfilePage() {
   const { target, token, setToken } = useSession();
   const router = useRouter();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
+  const { theme, update } = usePaytrolTheme();
 
   const cachedProfile = React.useMemo(() => readPaytrolCache(token, "profile"), [token]);
   const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
@@ -147,289 +149,218 @@ export default function ProfilePage() {
 
   const sym = currencySymbol(currency);
 
+  const field =
+    "mt-1 h-12 w-full rounded-full bg-[var(--pt-soft)] px-5 text-[15px] font-medium tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]";
+  const chip = (on: boolean) =>
+    `pt-pill h-10 justify-center text-[13px] ${on ? "pt-blk" : "bg-[var(--pt-soft)] shadow-none"}`;
+
   return (
     <MobileShell>
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
-      <div className="space-y-4">
-        <header className="pt-1">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Profile</h1>
-          <p className="text-xs text-slate-500">SplitEco account, saved vehicles &amp; defaults</p>
-        </header>
+      <header className="flex items-center justify-between pt-2">
+        <h1 className="pt-title">Profile</h1>
+        {profile?.splitecoWebUrl && (
+          <a href={profile.splitecoWebUrl} target="_blank" rel="noreferrer" aria-label="Open SplitEco" className="pt-rb">
+            <ExternalLink className="h-5 w-5" strokeWidth={1.8} />
+          </a>
+        )}
+      </header>
 
-        <section className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-3 min-w-0">
-            <Avatar
-              name={profile?.displayName || "Driver"}
-              seed={profile?.splitecoSub || "me"}
-              src={profile?.photoUrl ?? null}
-              size="lg"
-              highlight
+      <section className="mt-5 flex items-center gap-3.5">
+        <Avatar
+          name={profile?.displayName || "Driver"}
+          seed={profile?.splitecoSub || "me"}
+          src={profile?.photoUrl ?? null}
+          size="lg"
+          highlight
+        />
+        <span className="min-w-0">
+          <span className="block truncate text-lg font-semibold">{profile?.displayName || "Driver"}</span>
+          {profile?.email && <span className="block truncate text-sm text-[var(--pt-mut)]">{profile.email}</span>}
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-[var(--pt-mut)]">
+            <CheckCircle2 className="h-3.5 w-3.5" /> {profile?.splitecoConnected ? "Connected to SplitEco" : "SplitEco session active"}
+          </span>
+        </span>
+      </section>
+
+      <section id="vehicles" className="mt-6 scroll-mt-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">Vehicles</h2>
+          <button type="button" aria-label="Add vehicle" aria-expanded={addingVehicle} onClick={() => setAddingVehicle((v) => !v)} className="pt-pill h-8 px-3 text-[13px]">
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} /> Add
+          </button>
+        </div>
+
+        {addingVehicle && (
+          <form onSubmit={handleAddVehicle} className="mt-3 space-y-3 rounded-[26px] bg-[var(--pt-card)] p-4 shadow-[0_8px_28px_var(--pt-shadow)]">
+            <input
+              type="text"
+              required
+              value={vehName}
+              onChange={(e) => setVehName(e.target.value)}
+              placeholder="Name (e.g. Nexon EV)"
+              aria-label="Vehicle name"
+              maxLength={60}
+              className={field.replace("mt-1 ", "")}
             />
-            <div className="min-w-0">
-              <p className="truncate text-base font-bold text-slate-900">{profile?.displayName || "Driver"}</p>
-              {profile?.email && <p className="truncate text-xs text-slate-500">{profile.email}</p>}
-              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166534]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {profile?.splitecoConnected ? "Connected to SplitEco" : "SplitEco session active"}
-              </p>
-            </div>
-          </div>
-          {profile?.splitecoWebUrl && (
-            <a
-              href={profile.splitecoWebUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 rounded-xl bg-slate-100 p-2.5 text-slate-700 transition active:scale-95 hover:bg-slate-200"
-              aria-label="Open SplitEco"
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          )}
-        </section>
-
-        {/* My Vehicles manager (multi-vehicle including Electric) */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Car className="h-4 w-4 text-[#166534]" />
-              <h2 className="text-sm font-bold text-slate-800">My Vehicles</h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAddingVehicle((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#166534] transition active:scale-95 hover:bg-emerald-100"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add vehicle
-            </button>
-          </div>
-
-          {addingVehicle && (
-            <form onSubmit={handleAddVehicle} className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <input
-                type="text"
-                required
-                value={vehName}
-                onChange={(e) => setVehName(e.target.value)}
-                placeholder="Vehicle name (e.g. Nexon EV, Swift)"
-                maxLength={60}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-[#166534]"
-              />
-              <div className="grid grid-cols-3 gap-1.5">
-                {FUEL_TYPES.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setVehFuel(f.id)}
-                    className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                      vehFuel === f.id
-                        ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                        : "border-slate-200 bg-white text-slate-600"
-                    }`}
-                  >
-                    {f.isEv ? <Zap className="h-3 w-3" /> : <Fuel className="h-3 w-3" />}
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-slate-500">
-                    Default {vehFuel === "electric" ? "efficiency (km/kWh)" : "mileage (km/L)"}
-                  </span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={vehMileage}
-                    onChange={(e) => setVehMileage(e.target.value)}
-                    placeholder={vehFuel === "electric" ? "7.5" : "15.0"}
-                    className="mt-0.5 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-[#166534]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[10px] font-semibold text-slate-500">
-                    Default rate ({sym}/{vehFuel === "electric" ? "kWh" : "L"})
-                  </span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={vehPrice}
-                    onChange={(e) => setVehPrice(e.target.value)}
-                    placeholder={vehFuel === "electric" ? "12" : "105"}
-                    className="mt-0.5 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-[#166534]"
-                  />
-                </label>
-              </div>
-              <div className="flex gap-2 pt-0.5">
-                <button
-                  type="submit"
-                  disabled={savingVeh}
-                  className="rounded-xl bg-[#166534] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-60"
-                >
-                  {savingVeh ? "Saving…" : "Save vehicle"}
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Fuel">
+              {FUEL_TYPES.map((f) => (
+                <button key={f.id} type="button" role="radio" aria-checked={vehFuel === f.id} onClick={() => setVehFuel(f.id)} className={chip(vehFuel === f.id)}>
+                  {f.isEv ? <Zap className="h-3.5 w-3.5" /> : <Fuel className="h-3.5 w-3.5" />}
+                  {f.label}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setAddingVehicle(false)}
-                  className="rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-slate-600"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="px-2 text-xs text-[var(--pt-mut)]">{vehFuel === "electric" ? "km/kWh" : "km/L"}</span>
+                <input type="number" step="0.1" min="0" value={vehMileage} onChange={(e) => setVehMileage(e.target.value)} placeholder={vehFuel === "electric" ? "7.5" : "15.0"} className={field} />
+              </label>
+              <label className="block">
+                <span className="px-2 text-xs text-[var(--pt-mut)]">{sym}/{vehFuel === "electric" ? "kWh" : "L"}</span>
+                <input type="number" step="0.01" min="0" value={vehPrice} onChange={(e) => setVehPrice(e.target.value)} placeholder={vehFuel === "electric" ? "12" : "105"} className={field} />
+              </label>
+            </div>
+            <div className="flex gap-2">
+              <button type="submit" disabled={savingVeh} className="pt-pill pt-blk h-12 flex-1 justify-center disabled:opacity-60">
+                {savingVeh ? "Saving…" : "Save vehicle"}
+              </button>
+              <button type="button" onClick={() => setAddingVehicle(false)} className="pt-pill h-12 bg-[var(--pt-soft)] shadow-none">
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
 
-          {vehicles.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              Save your cars or EVs here so you can switch vehicles in one tap when splitting a trip.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {vehicles.map((v) => {
-                const isEv = v.fuelType === "electric";
-                return (
-                  <div
-                    key={v.id}
-                    className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 ${
-                      v.isDefault ? "border-[#166534]/35 bg-emerald-50/40" : "border-slate-200/80 bg-slate-50/60"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="truncate text-sm font-bold text-slate-900">{v.name}</p>
-                        <span
-                          className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            isEv ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-[#166534]"
-                          }`}
-                        >
-                          {isEv && <Zap className="h-2.5 w-2.5" />}
-                          {v.fuelType}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 tabular-nums">
-                        {v.defaultMileage > 0 ? `${v.defaultMileage} ${isEv ? "km/kWh" : "km/L"}` : "Auto mileage"} ·{" "}
-                        {v.defaultPrice > 0 ? `${sym}${v.defaultPrice}/${isEv ? "kWh" : "L"}` : "Default rate"}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {!v.isDefault ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleSetDefaultVehicle(v)}
-                          title="Set as default vehicle"
-                          className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 border border-slate-200 hover:border-[#166534] hover:text-[#166534]"
-                        >
-                          Set default
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#166534] px-2 py-0.5 text-[10px] font-bold text-white">
+        {vehicles.length === 0 ? (
+          <button type="button" onClick={() => setAddingVehicle(true)} className="mt-3 flex h-[110px] w-full flex-col items-center justify-center gap-2 rounded-[26px] border-[1.5px] border-dashed border-[var(--pt-mut)] text-sm font-medium text-[var(--pt-mut)]">
+            <Car className="h-5 w-5" /> Add your first vehicle
+          </button>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {vehicles.map((v) => {
+              const isEv = v.fuelType === "electric";
+              return (
+                <div key={v.id} className="pt-glass flex items-center gap-3 p-4">
+                  {v.isDefault && <span className="pt-aur -right-14 -bottom-20 h-[140px] w-[140px]" />}
+                  <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--pt-card)]">
+                    {isEv ? <Zap className="h-5 w-5" strokeWidth={1.8} /> : <Car className="h-5 w-5" strokeWidth={1.8} />}
+                  </span>
+                  <span className="relative min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 truncate text-base font-semibold">
+                      {v.name}
+                      {v.isDefault && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--pt-p)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pt-onp)]">
                           <Star className="h-2.5 w-2.5 fill-current" /> Default
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteVehicle(v)}
-                        aria-label={`Delete ${v.name}`}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="block text-[13px] tabular-nums text-[var(--pt-mut)]">
+                      <span className="capitalize">{v.fuelType}</span> ·{" "}
+                      {v.defaultMileage > 0 ? `${v.defaultMileage} ${isEv ? "km/kWh" : "km/L"}` : "Auto mileage"} ·{" "}
+                      {v.defaultPrice > 0 ? `${sym}${v.defaultPrice}/${isEv ? "kWh" : "L"}` : "Default rate"}
+                    </span>
+                  </span>
+                  <span className="relative flex shrink-0 gap-1.5">
+                    {!v.isDefault && (
+                      <button type="button" onClick={() => void handleSetDefaultVehicle(v)} aria-label={`Make ${v.name} the default`} className="pt-rb h-9 w-9">
+                        <Star className="h-4 w-4" strokeWidth={1.8} />
                       </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <form onSubmit={save} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-4">
-          <h2 className="text-sm font-bold text-slate-800">Fallback fuel defaults</h2>
-
-          <div className="grid grid-cols-3 gap-2">
-            {FUEL_TYPES.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFuelType(f.id)}
-                className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2.5 text-xs font-bold transition active:scale-[0.98] ${
-                  fuelType === f.id
-                    ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
-                }`}
-              >
-                {f.isEv && <Zap className="h-3.5 w-3.5" />}
-                {f.label}
-              </button>
-            ))}
+                    )}
+                    <button type="button" onClick={() => void handleDeleteVehicle(v)} aria-label={`Delete ${v.name}`} className="pt-rb h-9 w-9">
+                      <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
           </div>
+        )}
+      </section>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-600">Currency</span>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold outline-none focus:border-[#166534]"
-              >
-                {["INR", "USD", "EUR", "GBP"].map((c) => (
-                  <option key={c} value={c}>
-                    {c} ({currencySymbol(c).trim()})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-600">
-                Rate ({sym}/{fuelType === "electric" ? "kWh" : "L"})
-              </span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold tabular-nums outline-none focus:border-[#166534] focus:bg-white"
-              />
-            </label>
-          </div>
-
-          {groups.length > 0 && (
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-600">Default SplitEco group</span>
-              <select
-                value={defaultGroupId}
-                onChange={(e) => setDefaultGroupId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium outline-none focus:border-[#166534]"
-              >
-                <option value="">Auto-match smallest group</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
+      <section className="mt-6">
+        <h2 className="text-base font-semibold">Look</h2>
+        <div className="mt-3 flex items-center justify-between rounded-[26px] bg-[var(--pt-card)] px-4 py-3.5 shadow-[0_8px_28px_var(--pt-shadow)]">
+          <span className="flex gap-2.5" role="group" aria-label="Accent colour">
+            {PT_ACCENTS.map((c) => {
+              const on = theme.accent.toLowerCase() === c.toLowerCase();
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={`Accent ${c}`}
+                  aria-pressed={on}
+                  onClick={() => update({ accent: c })}
+                  className={`h-8 w-8 rounded-full border border-[var(--pt-line)] ${on ? "ring-2 ring-[var(--pt-ink)] ring-offset-2 ring-offset-[var(--pt-card)]" : ""}`}
+                  style={{ background: c }}
+                />
+              );
+            })}
+          </span>
           <button
-            type="submit"
-            disabled={saving}
-            className="w-full rounded-2xl bg-[#166534] py-3 text-sm font-bold text-white shadow-sm transition active:scale-[0.99] hover:bg-[#15803d] disabled:opacity-60"
+            type="button"
+            role="switch"
+            aria-checked={theme.dark}
+            aria-label="Dark mode"
+            onClick={() => update({ dark: !theme.dark })}
+            className="flex items-center gap-2 text-sm font-medium"
           >
-            {saving ? "Saving…" : "Save defaults"}
+            <Moon className="h-4 w-4" />
+            <span className={`relative h-6 w-10 rounded-full transition ${theme.dark ? "bg-[var(--pt-p)]" : "bg-[var(--pt-line)]"}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${theme.dark ? "left-[18px]" : "left-0.5"}`} />
+            </span>
           </button>
-        </form>
+        </div>
+      </section>
 
-        <button
-          type="button"
-          onClick={signOut}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-3.5 text-sm font-semibold text-red-600 shadow-xs transition active:scale-[0.99] hover:bg-red-50/40"
-        >
-          <LogOut className="h-4 w-4" /> Sign out
+      <form onSubmit={save} className="mt-6 space-y-3 rounded-[26px] bg-[var(--pt-card)] p-4 shadow-[0_8px_28px_var(--pt-shadow)]">
+        <h2 className="text-base font-semibold">Fuel defaults</h2>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Default fuel">
+          {FUEL_TYPES.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={fuelType === f.id} onClick={() => setFuelType(f.id)} className={chip(fuelType === f.id)}>
+              {f.isEv && <Zap className="h-3.5 w-3.5" />}
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="px-2 text-xs text-[var(--pt-mut)]">Currency</span>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={field}>
+              {["INR", "USD", "EUR", "GBP"].map((c) => (
+                <option key={c} value={c}>
+                  {c} ({currencySymbol(c).trim()})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="px-2 text-xs text-[var(--pt-mut)]">{sym}/{fuelType === "electric" ? "kWh" : "L"}</span>
+            <input type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
+          </label>
+        </div>
+        {groups.length > 0 && (
+          <label className="block">
+            <span className="px-2 text-xs text-[var(--pt-mut)]">Default group</span>
+            <select value={defaultGroupId} onChange={(e) => setDefaultGroupId(e.target.value)} className={field}>
+              <option value="">Auto-match smallest group</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="submit" disabled={saving} className="pt-pill pt-blk h-12 w-full justify-center disabled:opacity-60">
+          {saving ? "Saving…" : "Save defaults"}
         </button>
-      </div>
+      </form>
+
+      <button type="button" onClick={signOut} className="pt-pill mt-5 mb-4 h-12 w-full justify-center text-[var(--pt-neg)]">
+        <LogOut className="h-4 w-4" /> Sign out
+      </button>
     </MobileShell>
   );
 }

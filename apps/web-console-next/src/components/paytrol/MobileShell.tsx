@@ -19,12 +19,12 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
 
   if (!ready || !token) {
     return (
-      <div className="min-h-screen bg-[#f4f6f1] text-slate-900 flex flex-col justify-between">
-        <main className="flex-1 max-w-md w-full mx-auto px-4 pt-5 pb-28">
+      <div className="pt-sky min-h-screen flex flex-col justify-between">
+        <main className="flex-1 max-w-md w-full mx-auto px-[22px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-28">
           <div className="space-y-4 animate-pulse">
-            <div className="h-7 w-36 rounded-lg bg-slate-200" />
-            <div className="aspect-[4/3.2] w-full rounded-3xl bg-slate-900/10" />
-            <div className="h-20 rounded-2xl bg-white" />
+            <div className="h-9 w-40 rounded-full bg-[var(--pt-glass)]" />
+            <div className="h-[300px] w-full rounded-[30px] bg-[var(--pt-glass)]" />
+            <div className="h-40 rounded-[30px] bg-[var(--pt-card)]" />
           </div>
         </main>
         <BottomNav />
@@ -33,8 +33,8 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f1] text-slate-900 flex flex-col justify-between">
-      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-4 pb-28">{children}</main>
+    <div className="pt-sky min-h-screen flex flex-col justify-between">
+      <main className="flex-1 max-w-md w-full mx-auto px-[22px] pt-[max(1rem,env(safe-area-inset-top))] pb-28">{children}</main>
       <BottomNav />
     </div>
   );

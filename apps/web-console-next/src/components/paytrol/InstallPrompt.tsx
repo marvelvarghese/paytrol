@@ -68,7 +68,7 @@ export function InstallPrompt() {
 
   return (
     <div className="fixed top-3 left-0 right-0 z-50 px-4">
-      <div className="mx-auto max-w-md flex items-center gap-3 rounded-2xl bg-[#166534] text-white px-4 py-3 shadow-lg">
+      <div className="mx-auto max-w-md flex items-center gap-3 rounded-2xl bg-[var(--pt-p)] text-[var(--pt-onp)] px-4 py-3 shadow-lg">
         <div className="flex-1 text-xs leading-snug">
           <p className="font-semibold">Install Paytrol</p>
           {iosHint ? (
@@ -83,7 +83,7 @@ export function InstallPrompt() {
           <button
             type="button"
             onClick={install}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-[#166534] active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pt-card)] px-3 py-1.5 text-xs font-semibold text-[var(--pt-ink)] active:scale-95"
           >
             <Download className="h-3.5 w-3.5" /> Install
           </button>

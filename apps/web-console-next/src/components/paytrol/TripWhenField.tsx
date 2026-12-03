@@ -26,8 +26,8 @@ interface TripWhenFieldProps {
 
 const CHIP =
   "relative inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium transition active:scale-[0.98]";
-const ON = "border-[#166534] bg-emerald-50 text-[#166534]";
-const OFF = "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300";
+const ON = "border-[var(--pt-ink)] bg-[var(--pt-soft)] text-[var(--pt-ink)]";
+const OFF = "border-[var(--pt-line)] bg-[var(--pt-soft)] text-[var(--pt-ink)] hover:border-[var(--pt-line)]";
 
 export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
   const labelId = React.useId();
@@ -39,8 +39,8 @@ export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
   const isOther = !isToday && !isYesterday;
 
   return (
-    <div className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
-      <p id={labelId} className="text-xs font-semibold text-slate-700">
+    <div className="space-y-2 rounded-2xl bg-[var(--pt-card)] p-3 shadow-sm">
+      <p id={labelId} className="text-xs font-semibold text-[var(--pt-ink)]">
         When
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={labelId}>
