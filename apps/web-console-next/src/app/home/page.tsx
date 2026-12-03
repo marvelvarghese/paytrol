@@ -4,7 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Fuel, Route, Sparkles } from "lucide-react";
-import type { PaytrolExtractionResult, PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
+import type {
+  PaytrolExtractionResult,
+  PaytrolGroup,
+  PaytrolProfile,
+  PaytrolTrip,
+  PaytrolVehicle,
+} from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { HomeScanner } from "@/components/paytrol/HomeScanner";
 import { MobileShell } from "@/components/paytrol/MobileShell";
@@ -21,6 +27,7 @@ export default function HomePage() {
 
   const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
+  const [vehicles, setVehicles] = React.useState<PaytrolVehicle[]>(() => readPaytrolCache(token, "vehicles") ?? []);
   const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
   const [groups, setGroups] = React.useState<PaytrolGroup[]>(() => {
     if (!cachedGroups) return [];
@@ -37,19 +44,22 @@ export default function HomePage() {
   const loadData = React.useCallback(async () => {
     if (!token) return;
     try {
-      const [p, gRes, t] = await Promise.all([
+      const [p, gRes, t, v] = await Promise.all([
         api.getProfile(),
         api.listAllGroups().catch(() => ({ groups: [] as PaytrolGroup[], trackedIds: [] as string[] })),
         api.listTrips().catch(() => [] as PaytrolTrip[]),
+        api.listVehicles().catch(() => [] as PaytrolVehicle[]),
       ]);
       const trackedSet = new Set(gRes.trackedIds);
       setProfile(p);
+      setVehicles(v);
       setAllGroups(gRes.groups);
       setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
       writePaytrolCache(token, "profile", p);
       writePaytrolCache(token, "allGroups", gRes);
       writePaytrolCache(token, "trips", t);
+      writePaytrolCache(token, "vehicles", v);
       if (p.lastFuelPrice <= 0) {
         router.replace("/setup");
       }
@@ -204,6 +214,7 @@ export default function HomePage() {
         profile={profile}
         groups={groups}
         allGroups={allGroups}
+        vehicles={vehicles}
         trips={trips}
         onGroupsChanged={() => void loadData()}
         onSaved={(saved) => {

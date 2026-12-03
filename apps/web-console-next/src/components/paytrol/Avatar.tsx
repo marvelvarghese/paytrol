@@ -34,6 +34,7 @@ function getInitials(name: string): string {
 interface AvatarProps {
   name: string;
   seed?: string;
+  src?: string | null;
   size?: "xs" | "sm" | "md" | "lg";
   highlight?: boolean;
   className?: string;
@@ -46,7 +47,23 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
   lg: "h-12 w-12 text-sm",
 };
 
-export function Avatar({ name, seed, size = "sm", highlight = false, className = "" }: AvatarProps) {
+export function Avatar({ name, seed, src, size = "sm", highlight = false, className = "" }: AvatarProps) {
+  const [imgErr, setImgErr] = React.useState(false);
+
+  if (src && !imgErr) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={name}
+        onError={() => setImgErr(true)}
+        className={`inline-block shrink-0 rounded-full object-cover border ${
+          highlight ? "border-[#166534] ring-1 ring-[#166534]" : "border-slate-200/80"
+        } ${SIZE_CLASSES[size]} ${className}`}
+      />
+    );
+  }
+
   const palette = highlight
     ? "bg-[#166534] text-white border-[#166534]"
     : PALETTES[hashString(seed || name || "rider") % PALETTES.length];

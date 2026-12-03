@@ -1,16 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Search, Users, X } from "lucide-react";
+import { AlertTriangle, Car, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Search, Users, X, Zap } from "lucide-react";
 import type {
+  FuelType,
   PaytrolExtractionResult,
   PaytrolGroup,
   PaytrolProfile,
   PaytrolTrip,
+  PaytrolVehicle,
   SplitMode,
 } from "@saas/contracts/paytrol";
 import { createPaytrolApi, currencySymbol, formatMoney } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
+import { AuthPhoto } from "./AuthPhoto";
 import { Avatar } from "./Avatar";
 import { rankTripNames, TripNameField } from "./TripNameField";
 import { TripWhenField } from "./TripWhenField";
@@ -23,6 +26,8 @@ interface TripSheetProps {
   groups: PaytrolGroup[];
   /** Optional full list of SplitEco groups so people search can find anyone across SplitEco. */
   allGroups?: PaytrolGroup[];
+  /** Saved user vehicles (Petrol, Diesel, Electric) for 1-tap switching. */
+  vehicles?: PaytrolVehicle[];
   trips?: PaytrolTrip[];
   onGroupsChanged: () => void;
   onSaved: (trip: PaytrolTrip) => void;
@@ -35,6 +40,7 @@ interface PersonOption {
   sub: string;
   displayName: string;
   email: string | null;
+  avatarUrl: string | null;
   recentOrder: number;
 }
 
@@ -79,6 +85,7 @@ export function TripSheet({
   profile,
   groups,
   allGroups,
+  vehicles = [],
   trips = [],
   onGroupsChanged,
   onSaved,
@@ -90,6 +97,8 @@ export function TripSheet({
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
   const formId = React.useId();
 
+  const [selectedVehicleId, setSelectedVehicleId] = React.useState<string | null>(null);
+  const [activeFuelType, setActiveFuelType] = React.useState<FuelType>("petrol");
   const [distanceKm, setDistanceKm] = React.useState("");
   const [avgMileageKmpl, setAvgMileageKmpl] = React.useState("");
   const [fuelPrice, setFuelPrice] = React.useState("");
@@ -127,6 +136,7 @@ export function TripSheet({
             sub: p.sub,
             displayName: p.displayName || p.email || "Rider",
             email: p.email ?? null,
+            avatarUrl: null,
             recentOrder: recencyIndex++,
           });
         }
@@ -142,11 +152,13 @@ export function TripSheet({
             existing.displayName = m.displayName;
           }
           if (!existing.email && m.email) existing.email = m.email;
+          if (!existing.avatarUrl && m.avatarUrl) existing.avatarUrl = m.avatarUrl;
         } else {
           map.set(m.userId, {
             sub: m.userId,
             displayName: m.displayName || m.email || "Rider",
             email: m.email ?? null,
+            avatarUrl: m.avatarUrl ?? null,
             recentOrder: Number.POSITIVE_INFINITY,
           });
         }
@@ -158,8 +170,12 @@ export function TripSheet({
         sub: mySub,
         displayName: profile?.displayName || "You",
         email: null,
+        avatarUrl: profile?.photoUrl ?? null,
         recentOrder: -1,
       });
+    } else if (mySub && profile?.photoUrl) {
+      const me = map.get(mySub);
+      if (me && !me.avatarUrl) me.avatarUrl = profile.photoUrl;
     }
 
     return [...map.values()].sort(
@@ -227,8 +243,21 @@ export function TripSheet({
       setSelectedReadingKey(null);
     }
 
-    setAvgMileageKmpl(extraction && extraction.avgMileageKmpl > 0 ? String(extraction.avgMileageKmpl) : "");
-    setFuelPrice(profile && profile.lastFuelPrice > 0 ? String(profile.lastFuelPrice) : "105");
+    const defaultVeh = vehicles.find((v) => v.isDefault) ?? vehicles[0] ?? null;
+    setSelectedVehicleId(defaultVeh?.id ?? null);
+    setActiveFuelType(defaultVeh?.fuelType ?? profile?.defaultFuelType ?? "petrol");
+
+    const extractedMil = extraction && extraction.avgMileageKmpl > 0 ? String(extraction.avgMileageKmpl) : "";
+    setAvgMileageKmpl(
+      extractedMil || (defaultVeh && defaultVeh.defaultMileage > 0 ? String(defaultVeh.defaultMileage) : ""),
+    );
+    setFuelPrice(
+      defaultVeh && defaultVeh.defaultPrice > 0
+        ? String(defaultVeh.defaultPrice)
+        : profile && profile.lastFuelPrice > 0
+          ? String(profile.lastFuelPrice)
+          : "105",
+    );
     setTripName("");
     setTripDate("");
     setSplitMode("equal");
@@ -539,8 +568,7 @@ export function TripSheet({
         <form id={formId} onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
           {previewUrl && (
             <div className="overflow-hidden rounded-2xl bg-black ring-1 ring-black/10">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <AuthPhoto
                 src={previewUrl}
                 alt="Dashboard cluster preview"
                 className={`w-full object-cover transition-all ${photoExpanded ? "max-h-80" : "h-24"}`}
@@ -553,6 +581,46 @@ export function TripSheet({
                 {photoExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 {photoExpanded ? "Collapse photo" : "Expand dashboard photo"}
               </button>
+            </div>
+          )}
+
+          {/* Saved vehicles switcher (Petrol / Diesel / Electric) */}
+          {!editingTrip && vehicles.length > 0 && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <Car className="h-3.5 w-3.5 text-[#166534]" />
+                <span>Vehicle</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {vehicles.map((v) => {
+                  const selected = selectedVehicleId === v.id;
+                  const isEv = v.fuelType === "electric";
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVehicleId(v.id);
+                        setActiveFuelType(v.fuelType);
+                        if (v.defaultPrice > 0) setFuelPrice(String(v.defaultPrice));
+                        if (v.defaultMileage > 0 && !(extraction && extraction.avgMileageKmpl > 0)) {
+                          setAvgMileageKmpl(String(v.defaultMileage));
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+                        selected
+                          ? isEv
+                            ? "border-sky-600 bg-sky-50 text-sky-800"
+                            : "border-[#166534] bg-emerald-50 text-[#166534]"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      {isEv && <Zap className="h-3 w-3" />}
+                      <span>{v.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -638,7 +706,9 @@ export function TripSheet({
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-500">Mileage (km/L)</span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {activeFuelType === "electric" ? "Eff. (km/kWh)" : "Mileage (km/L)"}
+              </span>
               <input
                 type="number"
                 step="0.1"
@@ -646,12 +716,14 @@ export function TripSheet({
                 required
                 value={avgMileageKmpl}
                 onChange={(e) => setAvgMileageKmpl(e.target.value)}
-                placeholder="14.5"
+                placeholder={activeFuelType === "electric" ? "7.5" : "14.5"}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-extrabold text-slate-900 tabular-nums outline-none focus:border-[#166534] focus:bg-white"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-500">Price ({sym}/L)</span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Rate ({sym}/{activeFuelType === "electric" ? "kWh" : "L"})
+              </span>
               <input
                 type="number"
                 step="0.01"
@@ -659,7 +731,7 @@ export function TripSheet({
                 required
                 value={fuelPrice}
                 onChange={(e) => setFuelPrice(e.target.value)}
-                placeholder="105"
+                placeholder={activeFuelType === "electric" ? "12" : "105"}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-extrabold text-slate-900 tabular-nums outline-none focus:border-[#166534] focus:bg-white"
               />
             </label>
@@ -668,11 +740,15 @@ export function TripSheet({
           {/* Live formula hero card */}
           <div className="flex items-center justify-between rounded-2xl bg-gradient-to-br from-[#14532d] via-[#166534] to-[#15803d] px-4 py-3.5 text-white shadow-md shadow-emerald-950/15">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/90">Total fuel cost</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/90">
+                {activeFuelType === "electric" ? "Total charge cost" : "Total fuel cost"}
+              </p>
               <p className="text-2xl font-extrabold tracking-tight tabular-nums">{formatMoney(totalCost, currency)}</p>
             </div>
             <div className="text-right text-xs text-emerald-100 tabular-nums">
-              <p className="font-semibold">{fuelUsedLiters.toFixed(3)} L used</p>
+              <p className="font-semibold">
+                {fuelUsedLiters.toFixed(3)} {activeFuelType === "electric" ? "kWh" : "L"} used
+              </p>
               <p className="text-emerald-200/90">
                 {selectedSubs.length > 0
                   ? splitMode === "equal"
@@ -749,7 +825,13 @@ export function TripSheet({
                             : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
                         }`}
                       >
-                        <Avatar name={person.displayName} seed={person.sub} size="xs" highlight={checked} />
+                        <Avatar
+                          name={person.displayName}
+                          seed={person.sub}
+                          src={person.avatarUrl}
+                          size="xs"
+                          highlight={checked}
+                        />
                         <span>{person.displayName}</span>
                       </button>
                     );
@@ -845,7 +927,7 @@ export function TripSheet({
                       key={sub}
                       className="flex items-center justify-between gap-2.5 rounded-xl border border-[#166534]/25 bg-emerald-50/45 px-2.5 py-2"
                     >
-                      <Avatar name={name} seed={sub} size="sm" highlight={isMe} />
+                      <Avatar name={name} seed={sub} src={person?.avatarUrl ?? null} size="sm" highlight={isMe} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-900">
                           {name} {isMe && <span className="text-xs font-medium text-[#166534]">(You)</span>}

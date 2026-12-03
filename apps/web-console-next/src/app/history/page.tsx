@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { AlertCircle, CheckCircle2, Edit2, Image as ImageIcon, Search, Trash2 } from "lucide-react";
-import type { PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
+import type { PaytrolGroup, PaytrolProfile, PaytrolTrip, PaytrolVehicle } from "@saas/contracts/paytrol";
+import { AuthPhoto } from "@/components/paytrol/AuthPhoto";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Toast } from "@/components/paytrol/Toast";
@@ -37,6 +38,7 @@ export default function HistoryPage() {
   const cachedTrips = React.useMemo(() => readPaytrolCache(token, "trips"), [token]);
   const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
+  const [vehicles, setVehicles] = React.useState<PaytrolVehicle[]>(() => readPaytrolCache(token, "vehicles") ?? []);
   const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
   const [groups, setGroups] = React.useState<PaytrolGroup[]>(() => {
     if (!cachedGroups) return [];
@@ -56,19 +58,22 @@ export default function HistoryPage() {
     if (!token) return;
     if (!readPaytrolCache(token, "trips")) setLoading(true);
     try {
-      const [p, gRes, t] = await Promise.all([
+      const [p, gRes, t, v] = await Promise.all([
         api.getProfile(),
         api.listAllGroups().catch(() => ({ groups: [] as PaytrolGroup[], trackedIds: [] as string[] })),
         api.listTrips(),
+        api.listVehicles().catch(() => [] as PaytrolVehicle[]),
       ]);
       const trackedSet = new Set(gRes.trackedIds);
       setProfile(p);
+      setVehicles(v);
       setAllGroups(gRes.groups);
       setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
       writePaytrolCache(token, "profile", p);
       writePaytrolCache(token, "allGroups", gRes);
       writePaytrolCache(token, "trips", t);
+      writePaytrolCache(token, "vehicles", v);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load trips.");
     } finally {
@@ -235,8 +240,7 @@ export default function HistoryPage() {
                   <div>
                     {expandedPhoto === trip.id ? (
                       <div className="overflow-hidden rounded-xl bg-black">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={trip.photoUrl} alt="Dashboard proof" className="max-h-64 w-full object-contain" />
+                        <AuthPhoto src={trip.photoUrl} alt="Dashboard proof" className="max-h-64 w-full object-contain" />
                       </div>
                     ) : null}
                     <button
@@ -312,6 +316,7 @@ export default function HistoryPage() {
         profile={profile}
         groups={groups}
         allGroups={allGroups}
+        vehicles={vehicles}
         trips={trips}
         onGroupsChanged={() => void load()}
         onSaved={(updated) => {

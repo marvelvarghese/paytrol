@@ -5,6 +5,7 @@ import type {
   PaytrolGroup,
   PaytrolProfile,
   PaytrolTrip,
+  PaytrolVehicle,
 } from "@saas/contracts/paytrol";
 
 export interface AllGroupsPayload {
@@ -17,6 +18,7 @@ export interface PaytrolCacheMap {
   allGroups: AllGroupsPayload;
   trips: PaytrolTrip[];
   balances: PaytrolBalancesResponse;
+  vehicles: PaytrolVehicle[];
 }
 
 type CacheKey = keyof PaytrolCacheMap;

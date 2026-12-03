@@ -120,13 +120,20 @@ export interface ComputedGroupBalance {
   }>;
 }
 
+export interface PaytrolBalanceSettlementInput {
+  fromUserId: string;
+  toUserId: string;
+  amountCents: number;
+}
+
 /**
  * Computes net fuel balances and simplified settlement transfers strictly from
- * Paytrol trips (ignoring any unrelated expenses in SplitEco).
+ * Paytrol trips and Paytrol settlements (ignoring any unrelated expenses in SplitEco).
  */
 export function computePaytrolGroupBalances(
   trips: PaytrolBalanceTripInput[],
   currency = "INR",
+  settlements: PaytrolBalanceSettlementInput[] = [],
 ): ComputedGroupBalance {
   const netByUser = new Map<string, number>();
   const nameByUser = new Map<string, string>();
@@ -146,6 +153,15 @@ export function computePaytrolGroupBalances(
       netByUser.set(trip.creatorSub, (netByUser.get(trip.creatorSub) ?? 0) + shareMinor);
       netByUser.set(p.sub, (netByUser.get(p.sub) ?? 0) - shareMinor);
     }
+  }
+
+  // Apply recorded Paytrol settlements: fromUserId paid toUserId
+  for (const s of settlements) {
+    if (!s.fromUserId || !s.toUserId || s.fromUserId === s.toUserId) continue;
+    const amt = Math.round(s.amountCents);
+    if (amt <= 0) continue;
+    netByUser.set(s.fromUserId, (netByUser.get(s.fromUserId) ?? 0) + amt);
+    netByUser.set(s.toUserId, (netByUser.get(s.toUserId) ?? 0) - amt);
   }
 
   const members = [...netByUser.entries()]

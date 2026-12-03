@@ -340,7 +340,14 @@ export default function GroupsPage() {
 
                     <div className="flex shrink-0 items-center -space-x-1.5">
                       {group.members.slice(0, 4).map((m) => (
-                        <Avatar key={m.userId} name={m.displayName} seed={m.userId} size="xs" className="ring-2 ring-white" />
+                        <Avatar
+                          key={m.userId}
+                          name={m.displayName}
+                          seed={m.userId}
+                          src={m.avatarUrl ?? null}
+                          size="xs"
+                          className="ring-2 ring-white"
+                        />
                       ))}
                       {group.members.length > 4 && (
                         <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-600 ring-2 ring-white">
@@ -409,7 +416,7 @@ export default function GroupsPage() {
                         {group.members.map((m) => (
                           <li key={m.userId} className="flex items-center justify-between gap-2.5 py-2">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar name={m.displayName} seed={m.userId} size="sm" />
+                              <Avatar name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="sm" />
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-slate-900">
                                   {m.displayName}{" "}
