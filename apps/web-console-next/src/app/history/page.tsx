@@ -35,6 +35,7 @@ export default function HistoryPage() {
 
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(null);
   const [groups, setGroups] = React.useState<PaytrolGroup[]>([]);
+  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>([]);
   const [trips, setTrips] = React.useState<PaytrolTrip[]>([]);
   const [query, setQuery] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState<string>("all");
@@ -48,13 +49,15 @@ export default function HistoryPage() {
     if (!token) return;
     setLoading(true);
     try {
-      const [p, g, t] = await Promise.all([
+      const [p, gRes, t] = await Promise.all([
         api.getProfile(),
-        api.listGroups().catch(() => [] as PaytrolGroup[]),
+        api.listAllGroups().catch(() => ({ groups: [] as PaytrolGroup[], trackedIds: [] as string[] })),
         api.listTrips(),
       ]);
+      const trackedSet = new Set(gRes.trackedIds);
       setProfile(p);
-      setGroups(g);
+      setAllGroups(gRes.groups);
+      setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load trips.");
@@ -298,6 +301,7 @@ export default function HistoryPage() {
         onClose={() => setEditing(null)}
         profile={profile}
         groups={groups}
+        allGroups={allGroups}
         trips={trips}
         onGroupsChanged={() => void load()}
         onSaved={(updated) => {

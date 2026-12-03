@@ -14,11 +14,13 @@ import { errorResponse, successResponse } from "../http.js";
 import {
   cleanTripDate,
   cleanTripName,
+  computePaytrolGroupBalances,
   computeTripCost,
   splitByDistances,
   splitByPercentages,
   splitEqually,
   toMinorUnits,
+  type PaytrolBalanceTripInput,
 } from "./money.js";
 import {
   createSpliteco,
@@ -348,12 +350,65 @@ export async function handlePaytrolRoute(
     return errorResponse("unsupported", "Method not allowed", 405, requestId);
   }
 
-  // ── SplitEco Groups & Members ────────────────────────────────
+  // ── SplitEco Groups & Members (Paytrol-tracked only by default) ──
+  const ensureTrackedGroupsTable = async () => {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS paytrol_tracked_groups (
+          user_id TEXT NOT NULL,
+          spliteco_group_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, spliteco_group_id)
+        )`,
+      )
+      .run();
+  };
+
+  const getTrackedGroupIds = async (): Promise<Set<string>> => {
+    await ensureTrackedGroupsTable();
+    const res = await db
+      .prepare("SELECT spliteco_group_id FROM paytrol_tracked_groups WHERE user_id = ?")
+      .bind(actor.userId)
+      .all<{ spliteco_group_id: string }>();
+    return new Set((res.results ?? []).map((r) => String(r.spliteco_group_id)));
+  };
+
+  const trackGroupId = async (gid: string) => {
+    await ensureTrackedGroupsTable();
+    await db
+      .prepare(
+        "INSERT OR IGNORE INTO paytrol_tracked_groups (user_id, spliteco_group_id, created_at) VALUES (?, ?, ?)",
+      )
+      .bind(actor.userId, gid, new Date().toISOString())
+      .run();
+  };
+
+  const untrackGroupId = async (gid: string) => {
+    await ensureTrackedGroupsTable();
+    await db
+      .prepare("DELETE FROM paytrol_tracked_groups WHERE user_id = ? AND spliteco_group_id = ?")
+      .bind(actor.userId, gid)
+      .run();
+  };
+
   if (pathname === "/v1/paytrol/groups") {
     if (request.method === "GET") {
-      const res = await spliteco.listGroups();
+      const scope = new URL(request.url).searchParams.get("scope");
+      const [res, trackedIds] = await Promise.all([spliteco.listGroups(), getTrackedGroupIds()]);
       if (!res.ok) return mapSplitecoError(res.error, requestId);
-      return successResponse({ groups: res.value.map(mapGroup) }, requestId, 200);
+      const allMapped = res.value.map(mapGroup);
+      if (scope === "all") {
+        return successResponse(
+          { groups: allMapped, trackedIds: [...trackedIds] },
+          requestId,
+          200,
+        );
+      }
+      return successResponse(
+        { groups: allMapped.filter((g) => trackedIds.has(g.id)) },
+        requestId,
+        200,
+      );
     }
     if (request.method === "POST") {
       let body: { name?: unknown };
@@ -366,7 +421,24 @@ export async function handlePaytrolRoute(
       if (!name) return errorResponse("validation_failed", "Group name is required", 400, requestId);
       const res = await spliteco.createGroup(name);
       if (!res.ok) return mapSplitecoError(res.error, requestId);
+      await trackGroupId(res.value.id);
       return successResponse({ group: mapGroup(res.value) }, requestId, 201);
+    }
+    return errorResponse("unsupported", "Method not allowed", 405, requestId);
+  }
+
+  const groupTrackMatch = /^\/v1\/paytrol\/groups\/([^/]+)\/track$/.exec(pathname);
+  if (groupTrackMatch) {
+    const groupId = decodeURIComponent(groupTrackMatch[1]!);
+    if (request.method === "POST") {
+      const res = await spliteco.getGroup(groupId);
+      if (!res.ok) return mapSplitecoError(res.error, requestId);
+      await trackGroupId(groupId);
+      return successResponse({ group: mapGroup(res.value), tracked: true }, requestId, 200);
+    }
+    if (request.method === "DELETE") {
+      await untrackGroupId(groupId);
+      return successResponse({ groupId, tracked: false }, requestId, 200);
     }
     return errorResponse("unsupported", "Method not allowed", 405, requestId);
   }
@@ -430,42 +502,78 @@ export async function handlePaytrolRoute(
     return successResponse({ group: mapGroup(res.value) }, requestId, 200);
   }
 
-  // ── Balances (live from SplitEco) ────────────────────────────
+  // ── Balances (computed strictly from Paytrol fuel trips) ─────
   if (pathname === "/v1/paytrol/balances") {
     if (request.method !== "GET") return errorResponse("unsupported", "Method not allowed", 405, requestId);
-    const [groupsRes, homeRes, currentSub] = await Promise.all([
-      spliteco.listGroups(),
-      spliteco.home(),
+    const [currentSub, homeRes, profileRow, tripsResult] = await Promise.all([
       spliteco.resolveSub(),
+      spliteco.home(),
+      ensureProfile(db, actor, null),
+      db
+        .prepare("SELECT * FROM paytrol_trips WHERE creator_uid = ? ORDER BY created_at DESC LIMIT 500")
+        .bind(actor.userId)
+        .all<Record<string, unknown>>(),
     ]);
-    if (!groupsRes.ok) return mapSplitecoError(groupsRes.error, requestId);
+
     const webBase = env.SPLITECO_WEB_URL?.replace(/\/+$/, "") ?? null;
     const orgSlug = homeRes.ok ? homeRes.value.slug : null;
+    const currency = String(profileRow.currency || "INR");
 
-    const summaries = await Promise.all(
-      groupsRes.value.map(async (grp) => {
-        const balRes = await spliteco.groupBalances(grp.id);
-        const nameById = new Map(grp.members.map((m) => [m.userId, m.displayName || m.email || "Member"]));
-        const members = balRes.ok ? balRes.value.members : [];
-        const transfers = balRes.ok
-          ? balRes.value.transfers.map((t) => ({
-              ...t,
-              fromName: nameById.get(t.fromUserId) ?? "Member",
-              toName: nameById.get(t.toUserId) ?? "Member",
-            }))
-          : [];
-        return {
-          groupId: grp.id,
-          groupName: grp.name,
-          splitecoUrl: webBase ? `${webBase}${orgSlug ? `/${orgSlug}` : ""}/groups/${encodeURIComponent(grp.id)}` : null,
-          members,
-          transfers,
-        };
-      }),
-    );
+    const grouped = new Map<
+      string,
+      { groupId: string; groupName: string; isDirect: boolean; trips: PaytrolBalanceTripInput[] }
+    >();
+
+    for (const row of tripsResult.results ?? []) {
+      const rawGid = typeof row.spliteco_group_id === "string" ? row.spliteco_group_id.trim() : "";
+      const isDirect = !rawGid;
+      const key = isDirect ? "__direct__" : rawGid;
+      const groupName = isDirect
+        ? "Direct fuel splits"
+        : String(row.spliteco_group_name || "SplitEco Group");
+
+      let participants: PaytrolTripParticipant[] = [];
+      try {
+        const parsed = JSON.parse(String(row.participants_json ?? "[]"));
+        if (Array.isArray(parsed)) participants = parsed as PaytrolTripParticipant[];
+      } catch {
+        participants = [];
+      }
+
+      const bucket = grouped.get(key) ?? {
+        groupId: key,
+        groupName,
+        isDirect,
+        trips: [],
+      };
+      bucket.trips.push({
+        creatorSub: String(row.creator_sub || currentSub || actor.userId),
+        creatorName: String(row.creator_name || profileRow.display_name || actor.displayName || "You"),
+        participants: participants.map((p) => ({
+          sub: p.sub,
+          displayName: p.displayName || p.email || "Rider",
+          shareAmount: Number(p.shareAmount ?? 0),
+        })),
+      });
+      grouped.set(key, bucket);
+    }
+
+    const summaries = [...grouped.values()].map((bucket) => {
+      const computed = computePaytrolGroupBalances(bucket.trips, currency);
+      return {
+        groupId: bucket.groupId,
+        groupName: bucket.groupName,
+        splitecoUrl:
+          !bucket.isDirect && webBase
+            ? `${webBase}${orgSlug ? `/${orgSlug}` : ""}/groups/${encodeURIComponent(bucket.groupId)}`
+            : null,
+        members: computed.members,
+        transfers: computed.transfers,
+      };
+    });
 
     const payload: PaytrolBalancesResponse = {
-      currentSub,
+      currentSub: currentSub ?? actor.userId,
       splitecoWebUrl: webBase,
       groups: summaries,
     };
@@ -835,12 +943,15 @@ export async function handlePaytrolRoute(
         )
         .run();
 
-      // Remember fuel price (and last-used group when one was chosen) on profile
+      // Remember fuel price (and last-used group + track it when one was chosen) on profile
       if (groupId) {
-        await db
-          .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, default_group_id = ?, updated_at = ? WHERE user_id = ?")
-          .bind(fuelPricePerLiter, groupId, now, actor.userId)
-          .run();
+        await Promise.all([
+          db
+            .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, default_group_id = ?, updated_at = ? WHERE user_id = ?")
+            .bind(fuelPricePerLiter, groupId, now, actor.userId)
+            .run(),
+          trackGroupId(groupId),
+        ]);
       } else {
         await db
           .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, updated_at = ? WHERE user_id = ?")

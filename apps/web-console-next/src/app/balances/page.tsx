@@ -54,7 +54,7 @@ export default function BalancesPage() {
         <header className="flex items-center justify-between pt-1">
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Balances</h1>
-            <p className="text-xs text-slate-500">Live net balances from SplitEco</p>
+            <p className="text-xs text-slate-500">Fuel balances tracked in Paytrol</p>
           </div>
           {data?.splitecoWebUrl && (
             <a
@@ -82,7 +82,7 @@ export default function BalancesPage() {
                   : "bg-gradient-to-br from-slate-800 to-slate-700"
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Net SplitEco position</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Net Paytrol fuel balance</p>
             <div className="mt-1 flex items-baseline justify-between gap-2">
               <p className="text-2xl font-extrabold tracking-tight tabular-nums">
                 {netCents === 0

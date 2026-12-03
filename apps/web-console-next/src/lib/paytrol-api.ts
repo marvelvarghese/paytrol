@@ -65,6 +65,18 @@ export function createPaytrolApi(baseUrl: string, token: string | null) {
       }).then((d) => d.profile),
 
     listGroups: () => request<{ groups: PaytrolGroup[] }>("/v1/paytrol/groups").then((d) => d.groups),
+    listAllGroups: () =>
+      request<{ groups: PaytrolGroup[]; trackedIds: string[] }>("/v1/paytrol/groups?scope=all"),
+    trackGroup: (groupId: string) =>
+      request<{ group: PaytrolGroup; tracked: boolean }>(
+        `/v1/paytrol/groups/${encodeURIComponent(groupId)}/track`,
+        { method: "POST" },
+      ),
+    untrackGroup: (groupId: string) =>
+      request<{ groupId: string; tracked: boolean }>(
+        `/v1/paytrol/groups/${encodeURIComponent(groupId)}/track`,
+        { method: "DELETE" },
+      ),
     createGroup: (name: string) =>
       request<{ group: PaytrolGroup }>("/v1/paytrol/groups", {
         method: "POST",

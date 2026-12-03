@@ -1,6 +1,7 @@
 import {
   cleanTripDate,
   cleanTripName,
+  computePaytrolGroupBalances,
   computeTripCost,
   splitByDistances,
   splitByPercentages,
@@ -52,6 +53,40 @@ describe("Paytrol fuel math & splitters", () => {
     expect(cleanTripDate("2026-12-02")).toBe("2026-12-02");
     expect(cleanTripDate("2026-02-30")).toBeNull();
     expect(cleanTripDate("not-a-date")).toBeNull();
+  });
+
+  it("computes Paytrol-only net fuel balances and simplified transfers across trips", () => {
+    const bal = computePaytrolGroupBalances(
+      [
+        {
+          creatorSub: "sub_me",
+          creatorName: "Marvel",
+          participants: [
+            { sub: "sub_me", displayName: "Marvel", shareAmount: 50 },
+            { sub: "sub_a", displayName: "Rahul", shareAmount: 50 },
+          ],
+        },
+        {
+          creatorSub: "sub_a",
+          creatorName: "Rahul",
+          participants: [
+            { sub: "sub_me", displayName: "Marvel", shareAmount: 20 },
+            { sub: "sub_a", displayName: "Rahul", shareAmount: 20 },
+          ],
+        },
+      ],
+      "INR",
+    );
+    expect(bal.transfers).toEqual([
+      {
+        fromUserId: "sub_a",
+        fromName: "Rahul",
+        toUserId: "sub_me",
+        toName: "Marvel",
+        currency: "INR",
+        amountCents: 3000,
+      },
+    ]);
   });
 });
 

@@ -20,6 +20,7 @@ export default function HomePage() {
 
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(null);
   const [groups, setGroups] = React.useState<PaytrolGroup[]>([]);
+  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>([]);
   const [trips, setTrips] = React.useState<PaytrolTrip[]>([]);
 
   const [sheetOpen, setSheetOpen] = React.useState(false);
@@ -30,13 +31,15 @@ export default function HomePage() {
   const loadData = React.useCallback(async () => {
     if (!token) return;
     try {
-      const [p, g, t] = await Promise.all([
+      const [p, gRes, t] = await Promise.all([
         api.getProfile(),
-        api.listGroups().catch(() => [] as PaytrolGroup[]),
+        api.listAllGroups().catch(() => ({ groups: [] as PaytrolGroup[], trackedIds: [] as string[] })),
         api.listTrips().catch(() => [] as PaytrolTrip[]),
       ]);
+      const trackedSet = new Set(gRes.trackedIds);
       setProfile(p);
-      setGroups(g);
+      setAllGroups(gRes.groups);
+      setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
       if (p.lastFuelPrice <= 0) {
         router.replace("/setup");
@@ -186,6 +189,7 @@ export default function HomePage() {
         onClose={() => setSheetOpen(false)}
         profile={profile}
         groups={groups}
+        allGroups={allGroups}
         trips={trips}
         onGroupsChanged={() => void loadData()}
         onSaved={(saved) => {
