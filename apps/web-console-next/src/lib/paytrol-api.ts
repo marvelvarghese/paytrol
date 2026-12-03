@@ -88,13 +88,18 @@ export function createPaytrolApi(baseUrl: string, token: string | null) {
 
     listTrips: () => request<{ trips: PaytrolTrip[] }>("/v1/paytrol/trips").then((d) => d.trips),
     createTrip: (body: {
-      splitecoGroupId: string;
+      splitecoGroupId: string | null;
       photoId?: string | null;
       distanceKm: number;
       avgMileageKmpl: number;
       fuelPricePerLiter: number;
       splitMode: SplitMode;
-      participants: Array<{ sub: string; customPercentage?: number | null }>;
+      participants: Array<{
+        sub: string;
+        displayName?: string;
+        customPercentage?: number | null;
+        customKm?: number | null;
+      }>;
       name?: string | null;
       tripDate?: string | null;
     }) =>
@@ -108,7 +113,13 @@ export function createPaytrolApi(baseUrl: string, token: string | null) {
         distanceKm: number;
         avgMileageKmpl: number;
         fuelPricePerLiter: number;
-        participants: Array<{ sub: string }>;
+        splitMode?: SplitMode;
+        participants: Array<{
+          sub: string;
+          displayName?: string;
+          customPercentage?: number | null;
+          customKm?: number | null;
+        }>;
         name?: string | null;
         tripDate?: string | null;
       },

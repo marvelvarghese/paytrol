@@ -2,6 +2,7 @@ import {
   cleanTripDate,
   cleanTripName,
   computeTripCost,
+  splitByDistances,
   splitByPercentages,
   splitEqually,
 } from "../../../apps/projects-worker/src/paytrol/money.js";
@@ -35,6 +36,16 @@ describe("Paytrol fuel math & splitters", () => {
     expect(splitByPercentages(100, [-10, 110])).toBeNull();
   });
 
+  it("splits proportionally by per-person km with exact paise conservation", () => {
+    const shares = splitByDistances(300, [10, 20, 30]);
+    expect(shares).toEqual([50, 100, 150]);
+    const uneven = splitByDistances(100, [10, 10, 10]);
+    expect(uneven).toEqual([33.34, 33.33, 33.33]);
+    expect(splitByDistances(100, [0, 0])).toBeNull();
+    expect(splitByDistances(100, [-5, 10])).toBeNull();
+    expect(splitByDistances(100, [])).toBeNull();
+  });
+
   it("cleans trip names and validates ISO dates", () => {
     expect(cleanTripName("  Goa   weekend  ")).toBe("Goa weekend");
     expect(cleanTripName("   ")).toBeNull();
@@ -53,24 +64,32 @@ describe("SplitEco /splits/scan odometer parser", () => {
     expect(toKmPerLitre(30, "mpg_uk")).toBe(10.62);
   });
 
-  it("extracts trip distance and economy from SplitEco odometer scan while ignoring total ODO", () => {
+  it("extracts trip distance, detectedTrips (prioritizing From start), odometerKm, and economy", () => {
     const out = parseSplitecoOdometerScan({
       kind: "odometer",
       confidence: 0.92,
-      summary: "Trip A 18.4 km, avg 14.2 km/l",
+      summary: "Since start 18.4 km, Trip A 142.0 km, avg 14.2 km/l",
       odometer: {
         reading: 66639,
         unit: "km",
-        trips: [{ label: "Since start", value: 18.4 }],
+        trips: [
+          { label: "TRIP A", value: 142.0 },
+          { label: "Since start", value: 18.4 },
+        ],
         economy: { value: 14.2, unit: "km/l" },
       },
     });
     expect(out).toEqual({
       distanceKm: 18.4,
       avgMileageKmpl: 14.2,
+      odometerKm: 66639,
+      detectedTrips: [
+        { label: "From start", distanceKm: 18.4, isFromStart: true },
+        { label: "TRIP A", distanceKm: 142.0, isFromStart: false },
+      ],
       confidenceDistance: "high",
       confidenceMileage: "high",
-      rawText: "Trip A 18.4 km, avg 14.2 km/l",
+      rawText: "Since start 18.4 km, Trip A 142.0 km, avg 14.2 km/l",
     });
   });
 

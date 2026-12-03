@@ -15,6 +15,7 @@ import {
   cleanTripDate,
   cleanTripName,
   computeTripCost,
+  splitByDistances,
   splitByPercentages,
   splitEqually,
   toMinorUnits,
@@ -85,7 +86,7 @@ function mapGroup(g: SplitecoGroup): PaytrolGroup {
 
 function buildFuelExpenseBody(input: {
   tripId: string;
-  groupId: string;
+  groupId: string | null;
   name: string | null;
   tripDate: string | null;
   currency: string;
@@ -114,7 +115,12 @@ function buildFuelExpenseBody(input: {
     payers: [{ userId: input.creatorSub, paidCents: totalCents }],
     participants: input.participants.map((p) => ({
       userId: p.sub,
-      items: [{ label: "Fuel share", amountCents: toMinorUnits(p.shareAmount) }],
+      items: [
+        {
+          label: p.customKm ? `Fuel share (${p.customKm} km)` : "Fuel share",
+          amountCents: toMinorUnits(p.shareAmount),
+        },
+      ],
     })),
     expenseDate,
     notes,
@@ -141,8 +147,8 @@ function rowToTrip(row: Record<string, unknown>, apiOrigin: string): PaytrolTrip
     creatorUid: String(row.creator_uid),
     creatorSub: String(row.creator_sub),
     creatorName: String(row.creator_name),
-    splitecoGroupId: String(row.spliteco_group_id),
-    splitecoGroupName: String(row.spliteco_group_name),
+    splitecoGroupId: typeof row.spliteco_group_id === "string" && row.spliteco_group_id ? row.spliteco_group_id : null,
+    splitecoGroupName: String(row.spliteco_group_name || "Direct split"),
     splitecoExpenseId: typeof row.spliteco_expense_id === "string" ? row.spliteco_expense_id : null,
     changedInSpliteco: Number(row.changed_in_spliteco ?? 0) === 1,
     name: typeof row.name === "string" && row.name ? row.name : null,
@@ -153,7 +159,7 @@ function rowToTrip(row: Record<string, unknown>, apiOrigin: string): PaytrolTrip
     fuelPricePerLiter: Number(row.fuel_price_per_l),
     fuelUsedLiters: Number(row.fuel_used_liters),
     totalCost: Number(row.total_cost),
-    splitMode: row.split_mode === "custom" ? "custom" : "equal",
+    splitMode: row.split_mode === "custom" ? "custom" : row.split_mode === "distance" ? "distance" : "equal",
     participants,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -592,6 +598,8 @@ export async function handlePaytrolRoute(
           photoUrl,
           distanceKm: extracted.distanceKm,
           avgMileageKmpl: extracted.avgMileageKmpl,
+          odometerKm: extracted.odometerKm,
+          detectedTrips: extracted.detectedTrips,
           confidenceDistance: extracted.confidenceDistance,
           confidenceMileage: extracted.confidenceMileage,
           rawText: extracted.rawText,
@@ -671,56 +679,97 @@ export async function handlePaytrolRoute(
         return errorResponse("validation_failed", "Fuel price must be greater than zero.", 400, requestId);
       }
 
-      const groupId = typeof body.splitecoGroupId === "string" ? body.splitecoGroupId.trim() : "";
-      if (!groupId) {
-        return errorResponse("validation_failed", "Choose a SplitEco group for this trip.", 400, requestId);
-      }
+      const groupId =
+        typeof body.splitecoGroupId === "string" && body.splitecoGroupId.trim()
+          ? body.splitecoGroupId.trim()
+          : null;
 
-      const [groupRes, creatorSub] = await Promise.all([spliteco.getGroup(groupId), spliteco.resolveSub()]);
-      if (!groupRes.ok) return mapSplitecoError(groupRes.error, requestId);
+      const creatorSub = await spliteco.resolveSub();
       if (!creatorSub) {
         return errorResponse("spliteco_not_linked", "Sign in with SplitEco to split trips.", 412, requestId);
       }
 
-      const memberMap = new Map(groupRes.value.members.map((m) => [m.userId, m]));
+      let groupName = "Direct split";
+      const memberMap = new Map<string, { userId: string; displayName: string; email: string | null }>();
+      if (groupId) {
+        const groupRes = await spliteco.getGroup(groupId);
+        if (!groupRes.ok) return mapSplitecoError(groupRes.error, requestId);
+        groupName = groupRes.value.name;
+        for (const m of groupRes.value.members) {
+          memberMap.set(m.userId, m);
+        }
+      } else {
+        const groupsRes = await spliteco.listGroups();
+        if (groupsRes.ok) {
+          for (const g of groupsRes.value) {
+            for (const m of g.members) {
+              if (!memberMap.has(m.userId)) memberMap.set(m.userId, m);
+            }
+          }
+        }
+      }
+
       const rawParticipants = Array.isArray(body.participants) ? body.participants : [];
       const participants: PaytrolTripParticipant[] = [];
       const seen = new Set<string>();
       for (const item of rawParticipants) {
         if (!item || typeof item !== "object") continue;
-        const p = item as { sub?: unknown; customPercentage?: unknown };
+        const p = item as {
+          sub?: unknown;
+          displayName?: unknown;
+          customPercentage?: unknown;
+          customKm?: unknown;
+        };
         const sub = typeof p.sub === "string" ? p.sub.trim() : "";
         if (!sub || seen.has(sub)) continue;
         const member = memberMap.get(sub);
-        if (!member) {
+        if (groupId && !member) {
           return errorResponse("validation_failed", "Every rider must belong to the selected SplitEco group.", 400, requestId);
         }
         seen.add(sub);
+        const fallbackName =
+          typeof p.displayName === "string" && p.displayName.trim()
+            ? p.displayName.trim()
+            : sub === creatorSub
+              ? actor.displayName || "You"
+              : "Rider";
         participants.push({
           sub,
-          displayName: member.displayName || member.email || "Rider",
-          email: member.email,
+          displayName: member?.displayName || member?.email || fallbackName,
+          email: member?.email ?? null,
           shareAmount: 0,
           customPercentage:
             p.customPercentage === null || p.customPercentage === undefined ? null : Number(p.customPercentage),
+          customKm: p.customKm === null || p.customKm === undefined ? null : Number(p.customKm),
         });
       }
       if (participants.length === 0) {
         return errorResponse("validation_failed", "Select at least one rider for this trip.", 400, requestId);
       }
 
-      const splitMode: SplitMode = body.splitMode === "custom" ? "custom" : "equal";
+      const splitMode: SplitMode =
+        body.splitMode === "custom" ? "custom" : body.splitMode === "distance" ? "distance" : "equal";
       const { fuelUsedLiters, totalCost } = computeTripCost(distanceKm, avgMileageKmpl, fuelPricePerLiter);
       const shares =
         splitMode === "custom"
           ? splitByPercentages(totalCost, participants.map((p) => Number(p.customPercentage)))
-          : splitEqually(totalCost, participants.length);
+          : splitMode === "distance"
+            ? splitByDistances(totalCost, participants.map((p) => Number(p.customKm)))
+            : splitEqually(totalCost, participants.length);
       if (!shares) {
-        return errorResponse("validation_failed", "Custom split percentages must total 100.", 400, requestId);
+        return errorResponse(
+          "validation_failed",
+          splitMode === "distance"
+            ? "Enter a valid non-negative km for each rider (at least one > 0)."
+            : "Custom split percentages must total 100.",
+          400,
+          requestId,
+        );
       }
       participants.forEach((p, idx) => {
         p.shareAmount = shares[idx] ?? 0;
-        if (splitMode === "equal") p.customPercentage = null;
+        if (splitMode !== "custom") p.customPercentage = null;
+        if (splitMode !== "distance") p.customKm = null;
       });
 
       const name = cleanTripName(body.name);
@@ -767,8 +816,8 @@ export async function handlePaytrolRoute(
           actor.userId,
           creatorSub,
           String(profileRow.display_name || actor.displayName),
-          groupId,
-          groupRes.value.name,
+          groupId ?? "",
+          groupName,
           expRes.value.id,
           expRes.value.updatedAt || now,
           name,
@@ -786,11 +835,18 @@ export async function handlePaytrolRoute(
         )
         .run();
 
-      // Remember fuel price & last-used group on profile
-      await db
-        .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, default_group_id = ?, updated_at = ? WHERE user_id = ?")
-        .bind(fuelPricePerLiter, groupId, now, actor.userId)
-        .run();
+      // Remember fuel price (and last-used group when one was chosen) on profile
+      if (groupId) {
+        await db
+          .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, default_group_id = ?, updated_at = ? WHERE user_id = ?")
+          .bind(fuelPricePerLiter, groupId, now, actor.userId)
+          .run();
+      } else {
+        await db
+          .prepare("UPDATE paytrol_profiles SET last_fuel_price = ?, updated_at = ? WHERE user_id = ?")
+          .bind(fuelPricePerLiter, now, actor.userId)
+          .run();
+      }
 
       const saved = await db.prepare("SELECT * FROM paytrol_trips WHERE id = ?").bind(tripId).first<Record<string, unknown>>();
       return successResponse({ trip: rowToTrip(saved!, publicApiBase) }, requestId, 201);
@@ -828,6 +884,7 @@ export async function handlePaytrolRoute(
         distanceKm?: unknown;
         avgMileageKmpl?: unknown;
         fuelPricePerLiter?: unknown;
+        splitMode?: unknown;
         participants?: unknown;
         name?: unknown;
         tripDate?: unknown;
@@ -845,10 +902,23 @@ export async function handlePaytrolRoute(
         return errorResponse("validation_failed", "Distance, mileage, and fuel price must be greater than zero.", 400, requestId);
       }
 
-      const groupId = String(existing.spliteco_group_id);
-      const groupRes = await spliteco.getGroup(groupId);
-      if (!groupRes.ok) return mapSplitecoError(groupRes.error, requestId);
-      const memberMap = new Map(groupRes.value.members.map((m) => [m.userId, m]));
+      const rawExistingGroupId = typeof existing.spliteco_group_id === "string" ? existing.spliteco_group_id.trim() : "";
+      const groupId: string | null = rawExistingGroupId || null;
+      const memberMap = new Map<string, { userId: string; displayName: string; email: string | null }>();
+      if (groupId) {
+        const groupRes = await spliteco.getGroup(groupId);
+        if (!groupRes.ok) return mapSplitecoError(groupRes.error, requestId);
+        for (const m of groupRes.value.members) memberMap.set(m.userId, m);
+      } else {
+        const groupsRes = await spliteco.listGroups();
+        if (groupsRes.ok) {
+          for (const g of groupsRes.value) {
+            for (const m of g.members) {
+              if (!memberMap.has(m.userId)) memberMap.set(m.userId, m);
+            }
+          }
+        }
+      }
 
       const rawParticipants = Array.isArray(body.participants)
         ? body.participants
@@ -857,27 +927,69 @@ export async function handlePaytrolRoute(
       const seen = new Set<string>();
       for (const item of rawParticipants) {
         if (!item || typeof item !== "object") continue;
-        const sub = typeof (item as { sub?: unknown }).sub === "string" ? (item as { sub: string }).sub : "";
+        const p = item as {
+          sub?: unknown;
+          displayName?: unknown;
+          customPercentage?: unknown;
+          customKm?: unknown;
+        };
+        const sub = typeof p.sub === "string" ? p.sub : "";
         if (!sub || seen.has(sub)) continue;
         const member = memberMap.get(sub);
-        if (!member) continue;
+        if (groupId && !member) continue;
         seen.add(sub);
+        const fallbackName =
+          typeof p.displayName === "string" && p.displayName.trim() ? p.displayName.trim() : "Rider";
         participants.push({
           sub,
-          displayName: member.displayName || member.email || "Rider",
-          email: member.email,
+          displayName: member?.displayName || member?.email || fallbackName,
+          email: member?.email ?? null,
           shareAmount: 0,
-          customPercentage: null,
+          customPercentage:
+            p.customPercentage === null || p.customPercentage === undefined ? null : Number(p.customPercentage),
+          customKm: p.customKm === null || p.customKm === undefined ? null : Number(p.customKm),
         });
       }
       if (participants.length === 0) {
         return errorResponse("validation_failed", "Select at least one rider.", 400, requestId);
       }
 
+      const existingMode: SplitMode =
+        existing.split_mode === "custom"
+          ? "custom"
+          : existing.split_mode === "distance"
+            ? "distance"
+            : "equal";
+      const splitMode: SplitMode =
+        body.splitMode === "custom"
+          ? "custom"
+          : body.splitMode === "distance"
+            ? "distance"
+            : body.splitMode === "equal"
+              ? "equal"
+              : existingMode;
+
       const { fuelUsedLiters, totalCost } = computeTripCost(distanceKm, avgMileageKmpl, fuelPricePerLiter);
-      const shares = splitEqually(totalCost, participants.length);
+      const shares =
+        splitMode === "custom"
+          ? splitByPercentages(totalCost, participants.map((p) => Number(p.customPercentage)))
+          : splitMode === "distance"
+            ? splitByDistances(totalCost, participants.map((p) => Number(p.customKm)))
+            : splitEqually(totalCost, participants.length);
+      if (!shares) {
+        return errorResponse(
+          "validation_failed",
+          splitMode === "distance"
+            ? "Enter a valid non-negative km for each rider (at least one > 0)."
+            : "Custom split percentages must total 100.",
+          400,
+          requestId,
+        );
+      }
       participants.forEach((p, i) => {
         p.shareAmount = shares[i] ?? 0;
+        if (splitMode !== "custom") p.customPercentage = null;
+        if (splitMode !== "distance") p.customKm = null;
       });
 
       const name = body.name !== undefined ? cleanTripName(body.name) : (typeof existing.name === "string" ? existing.name : null);
@@ -927,7 +1039,7 @@ export async function handlePaytrolRoute(
         .prepare(
           `UPDATE paytrol_trips
            SET name = ?, trip_date = ?, distance_km = ?, avg_mileage_kmpl = ?, fuel_price_per_l = ?,
-               fuel_used_liters = ?, total_cost = ?, split_mode = 'equal', participants_json = ?,
+               fuel_used_liters = ?, total_cost = ?, split_mode = ?, participants_json = ?,
                spliteco_updated_at = ?, changed_in_spliteco = ?, updated_at = ?
            WHERE id = ?`,
         )
@@ -939,6 +1051,7 @@ export async function handlePaytrolRoute(
           fuelPricePerLiter,
           fuelUsedLiters,
           totalCost,
+          splitMode,
           JSON.stringify(participants),
           splitecoUpdatedAt,
           changedInSpliteco ? 1 : 0,

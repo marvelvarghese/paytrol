@@ -1,8 +1,14 @@
 // Wire contracts for Paytrol (SplitEco-connected mobile-native fuel cost splitter).
 
 export type FuelType = "petrol" | "diesel" | "cng";
-export type SplitMode = "equal" | "custom";
+export type SplitMode = "equal" | "custom" | "distance";
 export type ExtractionConfidence = "high" | "medium" | "low";
+
+export interface DetectedDashboardTrip {
+  label: string;
+  distanceKm: number;
+  isFromStart: boolean;
+}
 
 export interface PaytrolProfile {
   userId: string;
@@ -51,6 +57,7 @@ export interface PaytrolTripParticipant {
   email: string | null;
   shareAmount: number;
   customPercentage: number | null;
+  customKm?: number | null;
 }
 
 export interface PaytrolTrip {
@@ -58,7 +65,7 @@ export interface PaytrolTrip {
   creatorUid: string;
   creatorSub: string;
   creatorName: string;
-  splitecoGroupId: string;
+  splitecoGroupId: string | null;
   splitecoGroupName: string;
   splitecoExpenseId: string | null;
   changedInSpliteco: boolean;
@@ -81,6 +88,8 @@ export interface PaytrolExtractionResult {
   photoUrl: string | null;
   distanceKm: number;
   avgMileageKmpl: number;
+  odometerKm?: number | null;
+  detectedTrips?: DetectedDashboardTrip[];
   confidenceDistance: ExtractionConfidence;
   confidenceMileage: ExtractionConfidence;
   rawText: string;

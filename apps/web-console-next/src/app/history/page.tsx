@@ -147,7 +147,11 @@ export default function HistoryPage() {
                     <div key={p.sub} className="flex items-center justify-between text-xs">
                       <span className="text-slate-700 font-medium">
                         {p.displayName}
-                        {p.customPercentage !== null ? ` (${p.customPercentage}%)` : ""}
+                        {p.customPercentage !== null && p.customPercentage !== undefined
+                          ? ` (${p.customPercentage}%)`
+                          : p.customKm !== null && p.customKm !== undefined
+                            ? ` (${p.customKm} km)`
+                            : ""}
                       </span>
                       <span className="font-semibold text-slate-900">{formatMoney(p.shareAmount, currency)}</span>
                     </div>
@@ -194,6 +198,7 @@ export default function HistoryPage() {
         onClose={() => setEditing(null)}
         profile={profile}
         groups={groups}
+        trips={trips}
         onGroupsChanged={() => void load()}
         onSaved={(updated) => setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))}
         editingTrip={editing}
