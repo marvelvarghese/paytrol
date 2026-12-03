@@ -5,9 +5,7 @@ import { headers } from "next/headers";
 import { apiEdgeWorkersDevUrl, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
 import { InstallPrompt } from "@/components/paytrol/InstallPrompt";
 import { THEME_BOOT } from "@/lib/paytrol-theme";
-import { Plus_Jakarta_Sans } from "next/font/google";
 
-const ptFont = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-pt", display: "swap" });
 
 const SPLASH_SCREENS: [number, number, number][] = [
   [440, 956, 3], [402, 874, 3], [420, 912, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3],
@@ -52,8 +50,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const config = await requestConfig();
   const apiOrigin = apiEdgeWorkersDevUrl((config.deployEnv === "prod" ? "prod" : "stage"), config);
   return (
-    <html lang="en" suppressHydrationWarning className={ptFont.variable}>
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Loaded at runtime, not via next/font, so the build never depends on fetching Google Fonts. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
         <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
         <link rel="dns-prefetch" href={apiOrigin} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
