@@ -1,0 +1,15 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-1
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: UI/UX architecture polish across Paytrol mobile PWA screens
+  components:
+    - web-console-next
+  acceptance:
+    - Precision camera viewfinder HUD with corner reticles, tap-to-capture shutter, and AI scan indicator
+    - Ergonomic TripSheet with drag handle, sticky header & thumb-zone CTA, avatars, Repeat Last Crew chip, and live %/km validation
+    - Balances net-position hero card, History KPI strip & group filters, and Avatar/Toast feedback across screens
+    - Typecheck and Next.js production build pass cleanly
