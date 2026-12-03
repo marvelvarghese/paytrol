@@ -102,9 +102,6 @@ export default function HistoryPage() {
   }, [load]);
 
   const handleDelete = async (trip: PaytrolTrip) => {
-    if (!window.confirm(`Delete "${trip.name || `${trip.distanceKm} km drive`}"? This also removes the expense in SplitEco.`)) {
-      return;
-    }
     try {
       await api.deleteTrip(trip.id);
       setTrips((prev) => prev.filter((t) => t.id !== trip.id));
@@ -348,7 +345,7 @@ export default function HistoryPage() {
           setDetail(null);
           setTemplate(t);
         }}
-        onDelete={(t) => void handleDelete(t)}
+        onDelete={handleDelete}
       />
 
       <TripSheet

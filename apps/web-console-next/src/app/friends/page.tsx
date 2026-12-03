@@ -167,10 +167,10 @@ export default function FriendsPage() {
           <>
             <h1 className="pt-title">Friends</h1>
             <div className="flex items-center gap-2">
-              <button type="button" aria-label="New group" onClick={() => setSheet("group")} className={roundBtn}>
+              <button type="button" aria-label="New group" onClick={() => { setError(null); setSheet("group"); }} className={roundBtn}>
                 <Users className="h-4 w-4" />
               </button>
-              <button type="button" aria-label="Add friend" onClick={() => setSheet("friend")} className={roundBtn}>
+              <button type="button" aria-label="Add friend" onClick={() => { setError(null); setSheet("friend"); }} className={roundBtn}>
                 <UserPlus className="h-4 w-4" />
               </button>
             </div>
@@ -210,7 +210,7 @@ export default function FriendsPage() {
           friends.length === 0 ? (
             <div className="pt-pop py-10 text-center">
               <p className="pt-display font-bold">No friends yet</p>
-              <button type="button" onClick={() => setSheet("friend")} className="pt-btn pt-tint mt-3">
+              <button type="button" onClick={() => { setError(null); setSheet("friend"); }} className="pt-btn pt-tint mt-3">
                 <UserPlus className="h-4 w-4" /> Add a friend
               </button>
             </div>
@@ -249,7 +249,7 @@ export default function FriendsPage() {
         ) : tracked.length === 0 ? (
           <div className="pt-pop py-10 text-center">
             <p className="pt-display font-bold">No groups yet</p>
-            <button type="button" onClick={() => setSheet("group")} className="pt-btn pt-tint mt-3">
+            <button type="button" onClick={() => { setError(null); setSheet("group"); }} className="pt-btn pt-tint mt-3">
               <Plus className="h-4 w-4" /> Add a group
             </button>
           </div>
@@ -280,12 +280,12 @@ export default function FriendsPage() {
                   <div className="text-right">
                     {s.net > 0.005 ? (
                       <>
-                        <p className="pt-display text-sm font-bold tabular-nums text-[var(--pt-pos)]">+{money(s.net, currency, true)}</p>
+                        <p className="pt-display text-sm font-bold tabular-nums text-[var(--pt-pos)]">+{money(s.net, currency)}</p>
                         <p className="text-[10px] text-[var(--pt-faint)]">Get back</p>
                       </>
                     ) : s.net < -0.005 ? (
                       <>
-                        <p className="pt-display text-sm font-bold tabular-nums text-[var(--pt-neg)]">−{money(-s.net, currency, true)}</p>
+                        <p className="pt-display text-sm font-bold tabular-nums text-[var(--pt-neg)]">−{money(-s.net, currency)}</p>
                         <p className="text-[10px] text-[var(--pt-faint)]">You owe</p>
                       </>
                     ) : (
@@ -304,7 +304,7 @@ export default function FriendsPage() {
         {tracked.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-[var(--pt-mut)]">Friends live in a group. Create or add one first.</p>
-            <button type="button" onClick={() => setSheet("group")} className="pt-btn pt-primary h-12 w-full text-sm">
+            <button type="button" onClick={() => { setError(null); setSheet("group"); }} className="pt-btn pt-primary h-12 w-full text-sm">
               New group
             </button>
           </div>
@@ -328,6 +328,7 @@ export default function FriendsPage() {
                 </button>
               ))}
             </div>
+            {error && <p role="alert" className="text-sm text-[var(--pt-neg)]">{error}</p>}
             <button type="submit" disabled={busy || !name.trim()} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-50">
               {busy ? "Adding…" : "Add friend"}
             </button>
@@ -338,6 +339,7 @@ export default function FriendsPage() {
       <Sheet open={sheet === "group"} onClose={() => setSheet(null)} title="New group">
         <form onSubmit={createGroup} className="space-y-3">
           <input value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="Group name" aria-label="Group name" className="pt-field" />
+          {error && <p role="alert" className="text-sm text-[var(--pt-neg)]">{error}</p>}
           <button type="submit" disabled={busy || !newGroup.trim()} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-50">
             Create group
           </button>

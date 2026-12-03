@@ -49,6 +49,7 @@ export function PageDrawer({ resting, expandedBar, hero, handle, children, gap =
   const expandedRef = React.useRef<HTMLDivElement>(null);
   const gripRef = React.useRef<HTMLDivElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
   const restPx = React.useRef(420);
   const expandedRefState = React.useRef(false);
   const [expanded, setExpandedState] = React.useState(false);
@@ -168,17 +169,21 @@ export function PageDrawer({ resting, expandedBar, hero, handle, children, gap =
     };
 
     let tStart = 0;
+    let tStartX = 0;
     let tGrip = false;
     let pulling = false;
     const onTouchStart = (e: TouchEvent) => {
       tStart = e.touches[0]?.clientY ?? 0;
+      tStartX = e.touches[0]?.clientX ?? 0;
       tGrip = grip.contains(e.target as Node) && !(e.target as HTMLElement).closest("button, a, input");
       pulling = false;
     };
     const onTouchMove = (e: TouchEvent) => {
-      if ((e.target as HTMLElement).closest("[data-swipe-row]") && !tGrip) return;
       const y = e.touches[0]?.clientY ?? 0;
       const dy = y - tStart;
+      const dx = (e.touches[0]?.clientX ?? 0) - tStartX;
+      // A sideways gesture on a trip row is its swipe-to-repeat; leave it alone.
+      if (!pulling && !tGrip && Math.abs(dx) > Math.abs(dy) && (e.target as HTMLElement).closest("[data-swipe-row]")) return;
       const atTop = !scroller || scroller.scrollTop <= 1;
       const open = expandedRefState.current;
       if (tGrip || (!open && dy < -10) || (open && atTop && dy > 10)) {
@@ -214,6 +219,21 @@ export function PageDrawer({ resting, expandedBar, hero, handle, children, gap =
     const onScroll = () => {
       if (!expandedRefState.current && scroller && scroller.scrollTop > 4) setExpanded(true);
     };
+    // Tabbing to a row below the fold: open the sheet so the row is visible.
+    // Only for keyboard focus (:focus-visible), not a tap that focuses a row.
+    const onFocusIn = (e: FocusEvent) => {
+      const el = e.target as HTMLElement;
+      if (!expandedRefState.current && el.matches?.(":focus-visible")) setExpanded(true);
+    };
+    // The frame clips a translated sheet; focusing into it can scroll the
+    // frame itself, which would shift every layer. Keep it pinned.
+    const root = rootRef.current;
+    const pin = () => {
+      if (root && (root.scrollTop || root.scrollLeft)) {
+        root.scrollTop = 0;
+        root.scrollLeft = 0;
+      }
+    };
 
     grip.addEventListener("pointerdown", onPointerDown);
     drawer.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -221,7 +241,11 @@ export function PageDrawer({ resting, expandedBar, hero, handle, children, gap =
     drawer.addEventListener("touchend", onTouchEnd, { passive: true });
     drawer.addEventListener("wheel", onWheel, { passive: false });
     scroller?.addEventListener("scroll", onScroll, { passive: true });
+    scroller?.addEventListener("focusin", onFocusIn);
+    root?.addEventListener("scroll", pin, { passive: true });
     return () => {
+      scroller?.removeEventListener("focusin", onFocusIn);
+      root?.removeEventListener("scroll", pin);
       grip.removeEventListener("pointerdown", onPointerDown);
       drawer.removeEventListener("touchstart", onTouchStart);
       drawer.removeEventListener("touchmove", onTouchMove);
@@ -235,7 +259,7 @@ export function PageDrawer({ resting, expandedBar, hero, handle, children, gap =
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="pt-enter relative flex-1 overflow-hidden">
+      <div ref={rootRef} className="pt-enter relative flex-1 overflow-hidden">
         <div ref={restingRef} className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 pb-2 pt-4">
           {resting}
         </div>

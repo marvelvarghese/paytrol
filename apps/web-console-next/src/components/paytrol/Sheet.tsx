@@ -44,14 +44,48 @@ export function Sheet({ open, onClose, title, header, children, className = "" }
     return () => clearTimeout(t);
   }, [open, mounted]);
 
+  // Move focus into the sheet, keep Tab inside it, close on Escape, and hand
+  // focus back to whatever opened it. Only an open (not leaving) sheet listens,
+  // and only the top-most one reacts, so one Escape closes one sheet.
   React.useEffect(() => {
-    if (!mounted) return;
+    if (!open || !mounted) return;
+    const sheet = sheetRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+    sheet?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
+      if (!sheet) return;
+      const dialogs = document.querySelectorAll('[data-pt-sheet="open"]');
+      if (dialogs[dialogs.length - 1] !== sheet) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(
+        sheet.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
+        e.preventDefault();
+        sheet.focus();
+      } else if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mounted]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, [open, mounted]);
 
   // Drag down to dismiss.
   React.useEffect(() => {
@@ -147,7 +181,9 @@ export function Sheet({ open, onClose, title, header, children, className = "" }
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className={`pt-canvas pointer-events-auto max-h-[90%] w-full overflow-y-auto overscroll-contain scrollbar-none rounded-t-[26px] !bg-none bg-[var(--pt-card)] pb-[env(safe-area-inset-bottom)] shadow-2xl ${
+          tabIndex={-1}
+          data-pt-sheet={leaving ? "leaving" : "open"}
+          className={`pt-canvas pointer-events-auto max-h-[90%] outline-none w-full overflow-y-auto overscroll-contain scrollbar-none rounded-t-[26px] !bg-none bg-[var(--pt-card)] pb-[env(safe-area-inset-bottom)] shadow-2xl ${
             leaving ? "pt-sheet-out" : "pt-sheet-in"
           }`}
         >

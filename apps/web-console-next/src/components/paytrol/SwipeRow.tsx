@@ -20,12 +20,19 @@ export function SwipeRow({ index = 0, onOpen, onRepeat, repeatLabel = "Repeat", 
   const cardRef = React.useRef<HTMLDivElement>(null);
   const bgRef = React.useRef<HTMLDivElement>(null);
   const dxRef = React.useRef(0);
+  // Latest callbacks, so the gesture listeners bind once and a parent
+  // re-render mid-swipe doesn't tear them down.
+  const onRepeatRef = React.useRef(onRepeat);
+  onRepeatRef.current = onRepeat;
+  const canRepeat = Boolean(onRepeat);
 
   React.useEffect(() => {
     const card = cardRef.current;
     const bg = bgRef.current;
-    if (!card || !onRepeat) return;
+    if (!card || !canRepeat) return;
     let startX = 0;
+    /** The row was already held open when this press began: the tap closes it. */
+    let wasOpen = false;
     let startY = 0;
     let swiping = false;
     let locked = false;
@@ -37,6 +44,7 @@ export function SwipeRow({ index = 0, onOpen, onRepeat, repeatLabel = "Repeat", 
     const down = (e: PointerEvent) => {
       startX = e.clientX;
       startY = e.clientY;
+      wasOpen = dxRef.current <= -34;
       dxRef.current = 0;
       swiping = true;
       locked = false;
@@ -79,7 +87,7 @@ export function SwipeRow({ index = 0, onOpen, onRepeat, repeatLabel = "Repeat", 
         card.style.transform = "translate3d(-104px,0,0)";
         setBg(1);
         setTimeout(() => {
-          onRepeat();
+          onRepeatRef.current?.();
           card.style.transform = "translate3d(0,0,0)";
           setBg(0);
           dxRef.current = 0;
@@ -93,7 +101,8 @@ export function SwipeRow({ index = 0, onOpen, onRepeat, repeatLabel = "Repeat", 
       }
     };
     const blockClick = (e: MouseEvent) => {
-      if (Math.abs(dxRef.current) > 10) {
+      if (Math.abs(dxRef.current) > 10 || wasOpen) {
+        wasOpen = false;
         e.stopPropagation();
         e.preventDefault();
         card.style.transition = "transform .36s cubic-bezier(0.22, 1, 0.36, 1)";
@@ -114,7 +123,7 @@ export function SwipeRow({ index = 0, onOpen, onRepeat, repeatLabel = "Repeat", 
       card.removeEventListener("pointercancel", finish);
       card.removeEventListener("click", blockClick, true);
     };
-  }, [onRepeat]);
+  }, [canRepeat]);
 
   return (
     <div data-swipe-row style={{ "--i": index } as React.CSSProperties} className="pt-stagger relative overflow-hidden rounded-xl">

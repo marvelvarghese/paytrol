@@ -208,7 +208,7 @@ export default function GroupPage() {
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2.5 px-5 pb-3 text-center">
-              <button type="button" onClick={() => setAdding(true)} className={action}>
+              <button type="button" onClick={() => { setError(null); setAdding(true); }} className={action}>
                 <UserPlus className="h-4 w-4" /> Add
               </button>
               <Link href="/balances" className={action}>
@@ -236,7 +236,7 @@ export default function GroupPage() {
         {members.length === 0 ? (
           <div className="pt-pop py-10 text-center">
             <p className="pt-display font-bold">Just you so far</p>
-            <button type="button" onClick={() => setAdding(true)} className="pt-btn pt-tint mt-3">
+            <button type="button" onClick={() => { setError(null); setAdding(true); }} className="pt-btn pt-tint mt-3">
               <UserPlus className="h-4 w-4" /> Add people
             </button>
           </div>
@@ -290,6 +290,7 @@ export default function GroupPage() {
         <form onSubmit={add} className="space-y-3">
           <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" className="pt-field" />
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (leave empty for a guest rider)" aria-label="Email" className="pt-field" />
+          {error && <p role="alert" className="text-sm text-[var(--pt-neg)]">{error}</p>}
           <button type="submit" disabled={busy || !name.trim()} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-50">
             {busy ? "Adding…" : "Add"}
           </button>

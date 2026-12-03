@@ -295,7 +295,7 @@ export default function BalancesPage() {
                       }`}
                     >
                       {r.owedToMe ? "Owes you " : r.iOwe ? "You owe " : ""}
-                      {money(r.amountCents / 100, r.currency, true)}
+                      {money(r.amountCents / 100, r.currency)}
                       <span className="font-normal text-[var(--pt-faint)]"> · {r.groupName}</span>
                     </p>
                   </div>

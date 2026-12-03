@@ -31,6 +31,8 @@ interface TripWhenFieldProps {
  */
 export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
   const dateRef = React.useRef<HTMLInputElement>(null);
+  /** Browsers without showPicker(): show the date input itself over the label. */
+  const [fallback, setFallback] = React.useState(false);
   const now = new Date();
   const today = toDayString(now);
   const yesterday = toDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
@@ -41,7 +43,25 @@ export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
     : isYesterday
       ? "Yesterday"
       : parseTripDate(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  const choice = isToday ? "today" : isYesterday ? "yesterday" : "other";
+  const choice = isToday ? "today" : isYesterday ? "yesterday" : "custom";
+
+  const openPicker = () => {
+    const el = dateRef.current;
+    if (!el) return;
+    if (typeof el.showPicker === "function") {
+      try {
+        el.showPicker();
+        return;
+      } catch {
+        /* not allowed here; fall back below */
+      }
+    }
+    setFallback(true);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.click();
+    });
+  };
 
   return (
     <span className="relative flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--pt-mut)]">
@@ -54,35 +74,35 @@ export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
           const v = e.target.value;
           if (v === "today") onChange("");
           else if (v === "yesterday") onChange(yesterday);
-          else {
-            const el = dateRef.current;
-            if (el && typeof el.showPicker === "function") {
-              try {
-                el.showPicker();
-                return;
-              } catch {
-                /* fall through to focusing the input */
-              }
-            }
-            el?.focus();
-          }
+          else if (v === "pick") openPicker();
         }}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
       >
         <option value="today">Today</option>
         <option value="yesterday">Yesterday</option>
-        <option value="other">{choice === "other" ? label : "Pick a day…"}</option>
+        {choice === "custom" && <option value="custom">{label}</option>}
+        {/* Never the selected value, so choosing it always fires onChange. */}
+        <option value="pick">Pick a day…</option>
       </select>
       <input
         ref={dateRef}
         type="date"
-        tabIndex={-1}
-        aria-hidden="true"
+        tabIndex={fallback ? 0 : -1}
+        aria-hidden={fallback ? undefined : true}
+        aria-label="Trip day"
         value={!isToday && !isYesterday ? value : ""}
         max={today}
         min="2000-01-01"
-        onChange={(e) => onChange(e.target.value === today ? "" : e.target.value)}
-        className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+        onChange={(e) => {
+          onChange(e.target.value === today ? "" : e.target.value);
+          if (e.target.value) setFallback(false);
+        }}
+        onBlur={() => setFallback(false)}
+        className={
+          fallback
+            ? "absolute right-0 top-1/2 z-10 w-36 -translate-y-1/2 rounded-lg bg-[var(--pt-card)] px-2 py-1 text-xs text-[var(--pt-ink)] shadow"
+            : "pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+        }
       />
     </span>
   );
