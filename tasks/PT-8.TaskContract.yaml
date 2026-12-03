@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-8
+spec:
+  goal: Auto-open the live camera by default on /home, fix queued Scan button start requests across tabs, and ensure mobile Safari/desktop video playback works reliably.
+  affects:
+    - tasks/PT-8.TaskContract.yaml
+    - apps/web-console-next/**
+  doneWhen:
+    - HomeScanner auto-starts the camera on /home mount with environment->default fallback and 60s idle shutoff
+    - Tapping Scan from any other tab queues and starts the camera upon arriving at /home
+    - apps/web-console-next passes typecheck and next build
+  gates: []
