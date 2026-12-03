@@ -74,9 +74,11 @@ describe("derivations follow the runtime config", () => {
 // saas-console-artifact CA2: the deploy environment is not compiled in; a
 // console Worker learns it from CONSOLE_DEPLOY_ENV or from its own host.
 describe("environmentFromHost", () => {
-  it("reads the -<env> suffix of a console Worker's workers.dev host", () => {
+  it("reads the -<env> suffix of a console Worker's workers.dev host and Paytrol custom domains", () => {
     expect(environmentFromHost("paytrol-web-console-next-stage.cookpool.workers.dev")).toBe("stage");
     expect(environmentFromHost("acme-cloud-web-console-next-prod.acme-inc.workers.dev:443")).toBe("prod");
+    expect(environmentFromHost("stage.paytrol.spliteco.app")).toBe("stage");
+    expect(environmentFromHost("paytrol.spliteco.app")).toBe("prod");
   });
 
   it("names nothing for an unknown suffix, a custom domain, or no host", () => {
