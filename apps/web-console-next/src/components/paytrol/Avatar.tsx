@@ -2,15 +2,16 @@
 
 import * as React from "react";
 
+// Solid initials colours from the Paytrol native redesign.
 const PALETTES = [
-  "bg-emerald-100 text-emerald-800 border-emerald-200/80",
-  "bg-sky-100 text-sky-800 border-sky-200/80",
-  "bg-amber-100 text-amber-800 border-amber-200/80",
-  "bg-violet-100 text-violet-800 border-violet-200/80",
-  "bg-rose-100 text-rose-800 border-rose-200/80",
-  "bg-teal-100 text-teal-800 border-teal-200/80",
-  "bg-indigo-100 text-indigo-800 border-indigo-200/80",
-  "bg-orange-100 text-orange-800 border-orange-200/80",
+  "bg-[#DF8F5F] text-white border-transparent",
+  "bg-[#6482A6] text-white border-transparent",
+  "bg-[#949CA6] text-white border-transparent",
+  "bg-[#A17E55] text-white border-transparent",
+  "bg-[#8E7AB5] text-white border-transparent",
+  "bg-[#3F8F86] text-white border-transparent",
+  "bg-[#C2697A] text-white border-transparent",
+  "bg-[#5E8C6A] text-white border-transparent",
 ] as const;
 
 function hashString(input: string): number {
@@ -41,10 +42,10 @@ interface AvatarProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
-  xs: "h-5 w-5 text-[9px]",
-  sm: "h-7 w-7 text-[11px]",
-  md: "h-9 w-9 text-xs",
-  lg: "h-12 w-12 text-sm",
+  xs: "h-6 w-6 text-[9px]",
+  sm: "h-8 w-8 text-[11px]",
+  md: "h-10 w-10 text-sm",
+  lg: "h-11 w-11 text-sm",
 };
 
 export function Avatar({ name, seed, src, size = "sm", highlight = false, className = "" }: AvatarProps) {
@@ -65,7 +66,7 @@ export function Avatar({ name, seed, src, size = "sm", highlight = false, classN
   }
 
   const palette = highlight
-    ? "bg-[var(--pt-p)] text-[var(--pt-onp)] border-[var(--pt-ink)]"
+    ? "bg-[var(--pt-chip)] text-white border-transparent"
     : PALETTES[hashString(seed || name || "rider") % PALETTES.length];
   return (
     <span

@@ -41,7 +41,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#a9c3d1",
+  themeColor: "#c9d6df",
 };
 
 export const dynamic = "force-dynamic";
@@ -55,12 +55,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Loaded at runtime, not via next/font, so the build never depends on fetching Google Fonts. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
         <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
         <link rel="dns-prefetch" href={apiOrigin} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
-      <body className="min-h-screen bg-[#f6f7f8] text-slate-900 antialiased">
+      <body className="min-h-screen bg-[#dce5ec] text-slate-900 antialiased">
         <script
           dangerouslySetInnerHTML={{
             __html: "globalThis.__name=globalThis.__name||function(t){return t};",

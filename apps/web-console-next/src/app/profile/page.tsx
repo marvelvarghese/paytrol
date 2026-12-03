@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Car, CheckCircle2, ExternalLink, Fuel, LogOut, Moon, Plus, Star, Trash2, Zap } from "lucide-react";
+import { Car, CheckCircle2, ExternalLink, Fuel, Gauge, LogOut, Moon, Pencil, Sun, Trash2, Zap } from "lucide-react";
 import type { FuelType, PaytrolGroup, PaytrolProfile, PaytrolVehicle } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
-import { PT_ACCENTS, usePaytrolTheme } from "@/components/paytrol/PaytrolTheme";
+import { usePaytrolTheme } from "@/components/paytrol/PaytrolTheme";
+import { Sheet } from "@/components/paytrol/Sheet";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
 import { clearPaytrolCache, readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
@@ -17,6 +18,8 @@ const FUEL_TYPES: Array<{ id: FuelType; label: string; isEv?: boolean }> = [
   { id: "diesel", label: "Diesel" },
   { id: "electric", label: "Electric", isEv: true },
 ];
+
+type EditFocus = "price" | "mileage" | "name";
 
 export default function ProfilePage() {
   const { target, token, setToken } = useSession();
@@ -43,13 +46,21 @@ export default function ProfilePage() {
   const [defaultGroupId, setDefaultGroupId] = React.useState(() => cachedProfile?.defaultGroupId ?? "");
   const [saving, setSaving] = React.useState(false);
 
-  // Add vehicle form state
+  // Add vehicle sheet
   const [addingVehicle, setAddingVehicle] = React.useState(false);
   const [vehName, setVehName] = React.useState("");
   const [vehFuel, setVehFuel] = React.useState<FuelType>("petrol");
   const [vehMileage, setVehMileage] = React.useState("");
   const [vehPrice, setVehPrice] = React.useState("");
   const [savingVeh, setSavingVeh] = React.useState(false);
+
+  // Edit vehicle sheet
+  const [editing, setEditing] = React.useState<PaytrolVehicle | null>(null);
+  const [editFocus, setEditFocus] = React.useState<EditFocus>("price");
+  const [editName, setEditName] = React.useState("");
+  const [editMileage, setEditMileage] = React.useState("");
+  const [editPrice, setEditPrice] = React.useState("");
+  const [savingEdit, setSavingEdit] = React.useState(false);
 
   const [toast, setToast] = React.useState<string | null>(null);
 
@@ -114,22 +125,28 @@ export default function ProfilePage() {
       setVehMileage("");
       setVehPrice("");
       setAddingVehicle(false);
-      setToast(`Saved "${created.name}"`);
+      setToast(`Added ${created.name}`);
     } finally {
       setSavingVeh(false);
     }
   };
 
   const handleSetDefaultVehicle = async (veh: PaytrolVehicle) => {
-    const updated = await api.updateVehicle(veh.id, { isDefault: true });
-    setVehicles((prev) => {
-      const next = prev
-        .map((v) => (v.id === updated.id ? updated : { ...v, isDefault: false }))
-        .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
-      writePaytrolCache(token, "vehicles", next);
-      return next;
-    });
-    setToast(`Default vehicle: ${veh.name}`);
+    const before = vehicles;
+    // Optimistic: the deck reshuffles at once, the server catches up.
+    setVehicles((prev) => prev.map((v) => ({ ...v, isDefault: v.id === veh.id })));
+    try {
+      const updated = await api.updateVehicle(veh.id, { isDefault: true });
+      setVehicles((prev) => {
+        const next = prev.map((v) => (v.id === updated.id ? updated : { ...v, isDefault: false }));
+        writePaytrolCache(token, "vehicles", next);
+        return next;
+      });
+      setToast(`Default: ${veh.name}`);
+    } catch {
+      setVehicles(before);
+      setToast("Could not change the default vehicle");
+    }
   };
 
   const handleDeleteVehicle = async (veh: PaytrolVehicle) => {
@@ -138,7 +155,40 @@ export default function ProfilePage() {
     const refreshed = await api.listVehicles().catch(() => vehicles.filter((v) => v.id !== veh.id));
     setVehicles(refreshed);
     writePaytrolCache(token, "vehicles", refreshed);
-    setToast(`Removed "${veh.name}"`);
+    setEditing(null);
+    setToast(`Removed ${veh.name}`);
+  };
+
+  const openEdit = (veh: PaytrolVehicle, focus: EditFocus) => {
+    setEditing(veh);
+    setEditFocus(focus);
+    setEditName(veh.name);
+    setEditMileage(veh.defaultMileage > 0 ? String(veh.defaultMileage) : "");
+    setEditPrice(veh.defaultPrice > 0 ? String(veh.defaultPrice) : "");
+  };
+
+  const saveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    try {
+      const updated = await api.updateVehicle(editing.id, {
+        name: editName.trim() || editing.name,
+        defaultMileage: Number(editMileage) || 0,
+        defaultPrice: Number(editPrice) || 0,
+      });
+      setVehicles((prev) => {
+        const next = prev.map((v) => (v.id === updated.id ? updated : v));
+        writePaytrolCache(token, "vehicles", next);
+        return next;
+      });
+      setEditing(null);
+      setToast(`Updated ${updated.name}`);
+    } catch {
+      setToast("Could not update the vehicle");
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const signOut = () => {
@@ -148,174 +198,132 @@ export default function ProfilePage() {
   };
 
   const sym = currencySymbol(currency);
+  const defV = vehicles.find((v) => v.isDefault) ?? vehicles[0] ?? null;
+  const others = vehicles.filter((v) => v.id !== defV?.id);
+  const unit = (v: PaytrolVehicle) => (v.fuelType === "electric" ? "kWh" : "L");
 
-  const field =
-    "mt-1 h-12 w-full rounded-full bg-[var(--pt-soft)] px-5 text-[15px] font-medium tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]";
   const chip = (on: boolean) =>
-    `pt-pill h-10 justify-center text-[13px] ${on ? "pt-blk" : "bg-[var(--pt-soft)] shadow-none"}`;
+    `pt-press flex h-10 items-center justify-center gap-1.5 rounded-xl text-[13px] font-semibold ${
+      on ? "bg-[var(--pt-p)] text-[var(--pt-onp)]" : "bg-[var(--pt-soft)] text-[var(--pt-mut)]"
+    }`;
+  const label = "mb-1 block text-[11px] font-semibold text-[var(--pt-mut)]";
 
   return (
-    <MobileShell>
+    <MobileShell scroll>
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
-      <header className="flex items-center justify-between pt-2">
-        <h1 className="pt-title">Profile</h1>
-        {profile?.splitecoWebUrl && (
-          <a href={profile.splitecoWebUrl} target="_blank" rel="noreferrer" aria-label="Open SplitEco" className="pt-rb">
-            <ExternalLink className="h-5 w-5" strokeWidth={1.8} />
-          </a>
-        )}
+      <header className="mb-4 flex items-center justify-between">
+        <h1 className="pt-title">Vehicles</h1>
+        <button type="button" onClick={() => setAddingVehicle(true)} className="pt-btn">
+          + Add vehicle
+        </button>
       </header>
 
-      <section className="mt-5 flex items-center gap-3.5">
-        <Avatar
-          name={profile?.displayName || "Driver"}
-          seed={profile?.splitecoSub || "me"}
-          src={profile?.photoUrl ?? null}
-          size="lg"
-          highlight
-        />
-        <span className="min-w-0">
-          <span className="block truncate text-lg font-semibold">{profile?.displayName || "Driver"}</span>
-          {profile?.email && <span className="block truncate text-sm text-[var(--pt-mut)]">{profile.email}</span>}
-          <span className="mt-0.5 flex items-center gap-1 text-xs text-[var(--pt-mut)]">
-            <CheckCircle2 className="h-3.5 w-3.5" /> {profile?.splitecoConnected ? "Connected to SplitEco" : "SplitEco session active"}
-          </span>
-        </span>
-      </section>
-
-      <section id="vehicles" className="mt-6 scroll-mt-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Vehicles</h2>
-          <button type="button" aria-label="Add vehicle" aria-expanded={addingVehicle} onClick={() => setAddingVehicle((v) => !v)} className="pt-pill h-8 px-3 text-[13px]">
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} /> Add
-          </button>
-        </div>
-
-        {addingVehicle && (
-          <form onSubmit={handleAddVehicle} className="mt-3 space-y-3 rounded-[26px] bg-[var(--pt-card)] p-4 shadow-[0_8px_28px_var(--pt-shadow)]">
-            <input
-              type="text"
-              required
-              value={vehName}
-              onChange={(e) => setVehName(e.target.value)}
-              placeholder="Name (e.g. Nexon EV)"
-              aria-label="Vehicle name"
-              maxLength={60}
-              className={field.replace("mt-1 ", "")}
-            />
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Fuel">
-              {FUEL_TYPES.map((f) => (
-                <button key={f.id} type="button" role="radio" aria-checked={vehFuel === f.id} onClick={() => setVehFuel(f.id)} className={chip(vehFuel === f.id)}>
-                  {f.isEv ? <Zap className="h-3.5 w-3.5" /> : <Fuel className="h-3.5 w-3.5" />}
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block">
-                <span className="px-2 text-xs text-[var(--pt-mut)]">{vehFuel === "electric" ? "km/kWh" : "km/L"}</span>
-                <input type="number" step="0.1" min="0" value={vehMileage} onChange={(e) => setVehMileage(e.target.value)} placeholder={vehFuel === "electric" ? "7.5" : "15.0"} className={field} />
-              </label>
-              <label className="block">
-                <span className="px-2 text-xs text-[var(--pt-mut)]">{sym}/{vehFuel === "electric" ? "kWh" : "L"}</span>
-                <input type="number" step="0.01" min="0" value={vehPrice} onChange={(e) => setVehPrice(e.target.value)} placeholder={vehFuel === "electric" ? "12" : "105"} className={field} />
-              </label>
-            </div>
-            <div className="flex gap-2">
-              <button type="submit" disabled={savingVeh} className="pt-pill pt-blk h-12 flex-1 justify-center disabled:opacity-60">
-                {savingVeh ? "Saving…" : "Save vehicle"}
-              </button>
-              <button type="button" onClick={() => setAddingVehicle(false)} className="pt-pill h-12 bg-[var(--pt-soft)] shadow-none">
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        {vehicles.length === 0 ? (
-          <button type="button" onClick={() => setAddingVehicle(true)} className="mt-3 flex h-[110px] w-full flex-col items-center justify-center gap-2 rounded-[26px] border-[1.5px] border-dashed border-[var(--pt-mut)] text-sm font-medium text-[var(--pt-mut)]">
+      <section id="vehicles" className="scroll-mt-6" aria-label="Vehicles">
+        {!defV ? (
+          <button
+            type="button"
+            onClick={() => setAddingVehicle(true)}
+            className="pt-press flex h-[150px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--pt-faint)] text-sm font-semibold text-[var(--pt-mut)]"
+          >
             <Car className="h-5 w-5" /> Add your first vehicle
           </button>
         ) : (
-          <div className="mt-3 space-y-3">
-            {vehicles.map((v) => {
-              const isEv = v.fuelType === "electric";
-              return (
-                <div key={v.id} className="pt-glass flex items-center gap-3 p-4">
-                  {v.isDefault && <span className="pt-aur -right-14 -bottom-20 h-[140px] w-[140px]" />}
-                  <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--pt-card)]">
-                    {isEv ? <Zap className="h-5 w-5" strokeWidth={1.8} /> : <Car className="h-5 w-5" strokeWidth={1.8} />}
+          <div className="relative pb-5" style={{ paddingTop: Math.min(others.length, 2) * 22 + 6 }}>
+            {others.slice(0, 2).map((ov, i) => (
+              <button
+                key={ov.id}
+                type="button"
+                onClick={() => void handleSetDefaultVehicle(ov)}
+                aria-label={`Make ${ov.name} the default`}
+                style={{ top: i * 22, left: (2 - i) * 10, right: (2 - i) * 10 }}
+                className="pt-press absolute flex h-16 items-start justify-between rounded-t-2xl border border-white/80 bg-white/65 px-5 pt-2.5 text-xs font-semibold text-[var(--pt-mut)] shadow-sm backdrop-blur-md transition-transform duration-300 hover:-translate-y-1 ptdark:border-white/10 ptdark:bg-white/10"
+              >
+                <span className="truncate">{ov.name}</span>
+                <span className="capitalize">{ov.fuelType === "electric" ? "EV" : ov.fuelType}</span>
+              </button>
+            ))}
+
+            <div key={defV.id} className="pt-iri pt-pop relative z-10 p-5 shadow-xl">
+              <div className="mb-6 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[var(--pt-ink)] shadow-sm ptdark:bg-white/15">
+                    {defV.fuelType === "electric" ? <Zap className="h-4 w-4" /> : <Car className="h-4 w-4" />}
                   </span>
-                  <span className="relative min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 truncate text-base font-semibold">
-                      {v.name}
-                      {v.isDefault && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--pt-p)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pt-onp)]">
-                          <Star className="h-2.5 w-2.5 fill-current" /> Default
-                        </span>
-                      )}
-                    </span>
-                    <span className="block text-[13px] tabular-nums text-[var(--pt-mut)]">
-                      <span className="capitalize">{v.fuelType}</span> ·{" "}
-                      {v.defaultMileage > 0 ? `${v.defaultMileage} ${isEv ? "km/kWh" : "km/L"}` : "Auto mileage"} ·{" "}
-                      {v.defaultPrice > 0 ? `${sym}${v.defaultPrice}/${isEv ? "kWh" : "L"}` : "Default rate"}
-                    </span>
-                  </span>
-                  <span className="relative flex shrink-0 gap-1.5">
-                    {!v.isDefault && (
-                      <button type="button" onClick={() => void handleSetDefaultVehicle(v)} aria-label={`Make ${v.name} the default`} className="pt-rb h-9 w-9">
-                        <Star className="h-4 w-4" strokeWidth={1.8} />
-                      </button>
-                    )}
-                    <button type="button" onClick={() => void handleDeleteVehicle(v)} aria-label={`Delete ${v.name}`} className="pt-rb h-9 w-9">
-                      <Trash2 className="h-4 w-4" strokeWidth={1.8} />
-                    </button>
+                  <span className="pt-display truncate text-lg font-bold">{defV.name}</span>
+                </div>
+                <span className="shrink-0 rounded-lg border border-slate-200/70 bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-700 ptdark:border-white/10 ptdark:bg-white/15 ptdark:text-slate-200">
+                  ★ Default
+                </span>
+              </div>
+              <div className="flex items-end justify-between">
+                <div>
+                  <span className="block text-xs text-[var(--pt-mut)]">{defV.fuelType === "electric" ? "Efficiency" : "Mileage"}</span>
+                  <span className="pt-money text-2xl">
+                    {defV.defaultMileage > 0
+                      ? `${defV.defaultMileage} ${defV.fuelType === "electric" ? "km/kWh" : "km/L"}`
+                      : "Auto"}
                   </span>
                 </div>
-              );
-            })}
+                <span className="pt-display text-sm font-bold uppercase tracking-wider text-[var(--pt-ink)]">
+                  {defV.fuelType === "electric" ? "EV" : defV.fuelType}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-slate-200/60 pt-2.5 text-xs tabular-nums text-[var(--pt-mut)] ptdark:border-white/10">
+                <span>
+                  {defV.name} · {defV.defaultPrice > 0 ? `${sym}${defV.defaultPrice.toFixed(2)}/${unit(defV)}` : "Default rate"}
+                </span>
+                <span>{vehicles.length} saved</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {defV && (
+          <div className="grid grid-cols-3 gap-2.5 py-3 text-center">
+            {(
+              [
+                { focus: "price", text: "Fuel price", Icon: Fuel },
+                { focus: "mileage", text: "Mileage", Icon: Gauge },
+                { focus: "name", text: "Rename", Icon: Pencil },
+              ] as const
+            ).map(({ focus, text, Icon }) => (
+              <button
+                key={focus}
+                type="button"
+                onClick={() => openEdit(defV, focus)}
+                className="pt-press flex flex-col items-center gap-1.5 rounded-xl border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] py-3 text-[var(--pt-ink)] shadow-sm"
+              >
+                <Icon className="h-5 w-5" />
+                <span className="text-xs font-semibold">{text}</span>
+              </button>
+            ))}
           </div>
         )}
       </section>
 
-      <section className="mt-6">
-        <h2 className="text-base font-semibold">Look</h2>
-        <div className="mt-3 flex items-center justify-between rounded-[26px] bg-[var(--pt-card)] px-4 py-3.5 shadow-[0_8px_28px_var(--pt-shadow)]">
-          <span className="flex gap-2.5" role="group" aria-label="Accent colour">
-            {PT_ACCENTS.map((c) => {
-              const on = theme.accent.toLowerCase() === c.toLowerCase();
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Accent ${c}`}
-                  aria-pressed={on}
-                  onClick={() => update({ accent: c })}
-                  className={`h-8 w-8 rounded-full border border-[var(--pt-line)] ${on ? "ring-2 ring-[var(--pt-ink)] ring-offset-2 ring-offset-[var(--pt-card)]" : ""}`}
-                  style={{ background: c }}
-                />
-              );
-            })}
+      <section className="my-2 flex items-center justify-between gap-3 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--pt-soft)] text-[var(--pt-ink)] ptdark:text-amber-300">
+            {theme.dark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={theme.dark}
-            aria-label="Dark mode"
-            onClick={() => update({ dark: !theme.dark })}
-            className="flex items-center gap-2 text-sm font-medium"
-          >
-            <Moon className="h-4 w-4" />
-            <span className={`relative h-6 w-10 rounded-full transition ${theme.dark ? "bg-[var(--pt-p)]" : "bg-[var(--pt-line)]"}`}>
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${theme.dark ? "left-[18px]" : "left-0.5"}`} />
-            </span>
+          <div>
+            <p className="pt-display text-sm font-bold">Appearance</p>
+            <p className="text-xs text-[var(--pt-mut)]">{theme.dark ? "Dark theme active" : "Light theme active"}</p>
+          </div>
+        </div>
+        <div className="pt-seg grid-cols-2" role="group" aria-label="Appearance">
+          <button type="button" aria-pressed={!theme.dark} onClick={() => update({ dark: false })} className="pt-press px-3">
+            Light
+          </button>
+          <button type="button" aria-pressed={theme.dark} onClick={() => update({ dark: true })} className="pt-press px-3">
+            Dark
           </button>
         </div>
       </section>
 
-      <form onSubmit={save} className="mt-6 space-y-3 rounded-[26px] bg-[var(--pt-card)] p-4 shadow-[0_8px_28px_var(--pt-shadow)]">
-        <h2 className="text-base font-semibold">Fuel defaults</h2>
+      <form onSubmit={save} className="mt-3 space-y-3 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
+        <h2 className="pt-display text-sm font-bold">Fuel defaults</h2>
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Default fuel">
           {FUEL_TYPES.map((f) => (
             <button key={f.id} type="button" role="radio" aria-checked={fuelType === f.id} onClick={() => setFuelType(f.id)} className={chip(fuelType === f.id)}>
@@ -326,8 +334,8 @@ export default function ProfilePage() {
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
-            <span className="px-2 text-xs text-[var(--pt-mut)]">Currency</span>
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={field}>
+            <span className={label}>Currency</span>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="pt-field">
               {["INR", "USD", "EUR", "GBP"].map((c) => (
                 <option key={c} value={c}>
                   {c} ({currencySymbol(c).trim()})
@@ -336,14 +344,16 @@ export default function ProfilePage() {
             </select>
           </label>
           <label className="block">
-            <span className="px-2 text-xs text-[var(--pt-mut)]">{sym}/{fuelType === "electric" ? "kWh" : "L"}</span>
-            <input type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
+            <span className={label}>
+              {sym}/{fuelType === "electric" ? "kWh" : "L"}
+            </span>
+            <input type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="pt-field tabular-nums" />
           </label>
         </div>
         {groups.length > 0 && (
           <label className="block">
-            <span className="px-2 text-xs text-[var(--pt-mut)]">Default group</span>
-            <select value={defaultGroupId} onChange={(e) => setDefaultGroupId(e.target.value)} className={field}>
+            <span className={label}>Default group</span>
+            <select value={defaultGroupId} onChange={(e) => setDefaultGroupId(e.target.value)} className="pt-field">
               <option value="">Auto-match smallest group</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -353,14 +363,99 @@ export default function ProfilePage() {
             </select>
           </label>
         )}
-        <button type="submit" disabled={saving} className="pt-pill pt-blk h-12 w-full justify-center disabled:opacity-60">
+        <button type="submit" disabled={saving} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-60">
           {saving ? "Saving…" : "Save defaults"}
         </button>
       </form>
 
-      <button type="button" onClick={signOut} className="pt-pill mt-5 mb-4 h-12 w-full justify-center text-[var(--pt-neg)]">
+      <section className="mt-3 flex items-center gap-3 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
+        <Avatar name={profile?.displayName || "Driver"} seed={profile?.splitecoSub || "me"} src={profile?.photoUrl ?? null} size="md" highlight />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold">{profile?.displayName || "Driver"}</span>
+          <span className="flex items-center gap-1 truncate text-xs text-[var(--pt-mut)]">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--pt-pos)]" />
+            {profile?.email || (profile?.splitecoConnected ? "Connected to SplitEco" : "SplitEco session active")}
+          </span>
+        </span>
+        {profile?.splitecoWebUrl && (
+          <a href={profile.splitecoWebUrl} target="_blank" rel="noreferrer" aria-label="Open SplitEco" className="pt-rb pt-tint">
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
+      </section>
+
+      <button type="button" onClick={signOut} className="pt-btn mt-3 mb-2 h-12 w-full text-sm text-[var(--pt-neg)]">
         <LogOut className="h-4 w-4" /> Sign out
       </button>
+
+      <Sheet open={addingVehicle} onClose={() => setAddingVehicle(false)} title="Add vehicle">
+        <form onSubmit={handleAddVehicle} className="space-y-3">
+          <input
+            type="text"
+            required
+            value={vehName}
+            onChange={(e) => setVehName(e.target.value)}
+            placeholder="Vehicle name"
+            aria-label="Vehicle name"
+            maxLength={60}
+            className="pt-field"
+          />
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Fuel">
+            {FUEL_TYPES.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={vehFuel === f.id} onClick={() => setVehFuel(f.id)} className={chip(vehFuel === f.id)}>
+                {f.isEv ? <Zap className="h-3.5 w-3.5" /> : <Fuel className="h-3.5 w-3.5" />}
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block">
+              <span className={label}>{vehFuel === "electric" ? "km/kWh" : "km/L"}</span>
+              <input type="number" step="0.1" min="0" value={vehMileage} onChange={(e) => setVehMileage(e.target.value)} placeholder={vehFuel === "electric" ? "7.5" : "15.0"} className="pt-field tabular-nums" />
+            </label>
+            <label className="block">
+              <span className={label}>
+                {sym}/{vehFuel === "electric" ? "kWh" : "L"}
+              </span>
+              <input type="number" step="0.01" min="0" value={vehPrice} onChange={(e) => setVehPrice(e.target.value)} placeholder={vehFuel === "electric" ? "12" : "105"} className="pt-field tabular-nums" />
+            </label>
+          </div>
+          <button type="submit" disabled={savingVeh || !vehName.trim()} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-60">
+            {savingVeh ? "Saving…" : "Save vehicle"}
+          </button>
+        </form>
+      </Sheet>
+
+      <Sheet open={Boolean(editing)} onClose={() => setEditing(null)} title={`Edit ${editing?.name ?? "vehicle"}`}>
+        {editing && (
+          <form onSubmit={saveEdit} className="space-y-3">
+            <label className="block">
+              <span className={label}>Name</span>
+              <input type="text" autoFocus={editFocus === "name"} value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={60} className="pt-field" />
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className={label}>{editing.fuelType === "electric" ? "Efficiency (km/kWh)" : "Mileage (km/L)"}</span>
+                <input type="number" step="0.1" min="0" autoFocus={editFocus === "mileage"} value={editMileage} onChange={(e) => setEditMileage(e.target.value)} className="pt-field tabular-nums" />
+              </label>
+              <label className="block">
+                <span className={label}>
+                  Fuel price ({sym}/{unit(editing)})
+                </span>
+                <input type="number" step="0.01" min="0" autoFocus={editFocus === "price"} value={editPrice} onChange={(e) => setEditPrice(e.target.value)} className="pt-field tabular-nums" />
+              </label>
+            </div>
+            <div className="flex gap-2.5">
+              <button type="button" onClick={() => void handleDeleteVehicle(editing)} aria-label={`Delete ${editing.name}`} className="pt-btn h-12 border-transparent bg-rose-50 text-rose-700 ptdark:bg-rose-500/15 ptdark:text-rose-400">
+                <Trash2 className="h-4 w-4" />
+              </button>
+              <button type="submit" disabled={savingEdit} className="pt-btn pt-primary h-12 flex-1 text-sm disabled:opacity-60">
+                {savingEdit ? "Saving…" : "Update vehicle"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Sheet>
     </MobileShell>
   );
 }

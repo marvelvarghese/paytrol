@@ -50,15 +50,14 @@ export default function SetupPage() {
   };
 
   return (
-    <div className="pt-sky flex min-h-screen items-center justify-center px-[22px] py-10">
-      <div className="pt-glass w-full max-w-md space-y-6 p-6">
-        <span className="pt-aur -right-16 -bottom-24 h-[200px] w-[200px]" />
+    <div className="pt-canvas flex min-h-screen items-center justify-center px-5 py-10">
+      <div className="pt-iri pt-enter w-full max-w-[412px] space-y-6 p-6">
         <div className="relative flex items-center gap-3">
-          <span className="pt-rb pt-blk shrink-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0F1419] text-white ptdark:bg-white ptdark:text-slate-950">
             <Fuel className="h-5 w-5" strokeWidth={1.8} />
           </span>
           <div>
-            <h1 className="text-[24px] font-medium tracking-tight text-[var(--pt-ink)]">Vehicle &amp; fuel defaults</h1>
+            <h1 className="pt-display text-[22px] font-bold text-[var(--pt-ink)]">Vehicle &amp; fuel defaults</h1>
             <p className="text-xs text-[var(--pt-mut)]">Pre-fills every trip scan automatically.</p>
           </div>
         </div>
@@ -73,7 +72,7 @@ export default function SetupPage() {
                   type="button"
                   onClick={() => setFuelType(f.id)}
                   aria-pressed={fuelType === f.id}
-                  className={fuelType === f.id ? "pt-pill pt-blk h-11 justify-center text-sm" : "pt-pill h-11 justify-center text-sm"}
+                  className={`pt-press h-11 rounded-xl text-sm font-semibold ${fuelType === f.id ? "bg-[var(--pt-p)] text-[var(--pt-onp)]" : "bg-[var(--pt-soft)] text-[var(--pt-mut)]"}`}
                 >
                   {f.label}
                 </button>
@@ -87,7 +86,7 @@ export default function SetupPage() {
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="mt-1.5 h-12 w-full rounded-full bg-[var(--pt-card)] px-4 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
+                className="pt-field mt-1.5 font-semibold tabular-nums"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -107,7 +106,7 @@ export default function SetupPage() {
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className="mt-1.5 h-12 w-full rounded-full bg-[var(--pt-card)] px-4 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
+                className="pt-field mt-1.5 font-semibold tabular-nums"
               />
             </label>
           </div>
@@ -117,7 +116,7 @@ export default function SetupPage() {
           <button
             type="submit"
             disabled={saving}
-            className="pt-pill pt-blk h-14 w-full justify-center text-base font-semibold disabled:opacity-60"
+            className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-60"
           >
             {saving ? "Saving…" : "Continue to scanner"}
           </button>

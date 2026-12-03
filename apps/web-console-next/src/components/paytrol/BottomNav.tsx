@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Camera, Route, User, Users, Wallet } from "lucide-react";
+import { Camera, User, Users, Wallet, Waypoints } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { requestCameraStart, requestCapture, useCameraState } from "@/lib/scan-events";
 
@@ -13,7 +13,7 @@ type NavItem = {
 };
 
 const LEFT: NavItem[] = [
-  { href: "/history", label: "Trips", icon: Route },
+  { href: "/history", label: "Trips", icon: Waypoints },
   { href: "/friends", label: "Friends", icon: Users },
 ];
 
@@ -29,7 +29,6 @@ export function BottomNav() {
     pathname === href || pathname.startsWith(`${href}/`) || (href === "/friends" && pathname.startsWith("/group"));
   const onHome = isActive("/home");
   const camera = useCameraState();
-  const shutter = onHome && (camera === "live" || camera === "reading");
   const reading = onHome && camera === "reading";
 
   const renderTab = (item: NavItem) => {
@@ -42,59 +41,53 @@ export function BottomNav() {
         prefetch={true}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] transition-colors touch-manipulation",
-          active ? "text-[var(--pt-ink)] font-bold" : "text-[var(--pt-mut)] font-medium",
+          "pt-press flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 touch-manipulation",
+          active ? "text-[var(--pt-ink)]" : "text-[var(--pt-faint)]",
         )}
       >
-        <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.3 : 1.7} />
-        <span>{item.label}</span>
+        <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.9} />
+        <span className="text-[11px] font-semibold">{item.label}</span>
       </Link>
     );
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[var(--pt-card)] border-t border-[var(--pt-line)] pb-[env(safe-area-inset-bottom)]">
-      <div className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-2">
+    <nav className="relative z-30 shrink-0 border-t border-slate-200/70 bg-[var(--pt-nav)] px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl ptdark:border-white/10">
+      <div className="grid grid-cols-5 items-center">
         {LEFT.map(renderTab)}
 
-        <Link
-          href="/home"
-          aria-label={shutter ? "Capture the trip meter" : "Scan dashboard"}
-          aria-current={onHome ? "page" : undefined}
-          onClick={(e) => {
-            e.preventDefault();
-            if (reading) return;
-            if (!onHome) {
-              requestCameraStart();
-              router.push("/home");
-            } else if (camera === "live") {
-              requestCapture();
-            } else {
-              requestCameraStart();
-            }
-          }}
-          className="flex flex-col items-center gap-1 pb-1.5 text-[11px] font-bold text-[var(--pt-ink)] focus:outline-none touch-manipulation"
-        >
-          <span
-            className={cn(
-              "flex items-center justify-center rounded-full bg-[var(--pt-p)] text-[var(--pt-onp)] shadow-[0_8px_20px_var(--pt-shadow)] transition-all active:scale-95",
-              shutter ? "-mt-8 h-[60px] w-[60px] ring-4 ring-[var(--pt-card)]" : "-mt-5 h-[52px] w-[52px]",
-              reading && "opacity-75",
-            )}
+        <div className="-mt-4 flex flex-col items-center justify-center">
+          <Link
+            href="/home"
+            aria-label={onHome && camera === "live" ? "Capture the trip meter" : "Capture trip meter"}
+            aria-current={onHome ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              if (reading) return;
+              if (!onHome) {
+                requestCameraStart();
+                router.push("/home");
+              } else if (camera === "live") {
+                requestCapture();
+              } else {
+                requestCameraStart();
+              }
+            }}
+            className="pt-press flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[var(--pt-ink)] bg-[var(--pt-card)] text-[var(--pt-ink)] shadow-lg shadow-slate-900/10 ring-4 ring-[var(--pt-card)] touch-manipulation ptdark:border-white/85 ptdark:bg-[#161D26] ptdark:ring-[#0F1419]"
           >
             {reading ? (
-              <span
-                aria-hidden="true"
-                className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-current/35 border-t-current"
-              />
-            ) : shutter ? (
-              <span aria-hidden="true" className="h-[26px] w-[26px] rounded-full border-[2.5px] border-current" />
+              <span aria-hidden="true" className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-current/30 border-t-current" />
             ) : (
               <Camera className="h-6 w-6" strokeWidth={2} />
             )}
+          </Link>
+          <span
+            aria-hidden="true"
+            className={cn("mt-0.5 text-[10px] font-bold text-[var(--pt-ink)] transition-opacity duration-200", onHome ? "opacity-100" : "opacity-0")}
+          >
+            {reading ? "Reading" : "Capture"}
           </span>
-          <span>{reading ? "Reading" : shutter ? "Capture" : "Scan"}</span>
-        </Link>
+        </div>
 
         {RIGHT.map(renderTab)}
       </div>
