@@ -38,14 +38,14 @@ export default function OAuthCallbackPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#f4f6f1] grid place-items-center px-5">
-        <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-sm space-y-4">
-          <h1 className="text-lg font-bold text-[var(--pt-ink)]">Sign-in failed</h1>
+      <div className="pt-canvas min-h-screen grid place-items-center px-5">
+        <div className="pt-iri pt-enter w-full max-w-[412px] p-6 text-center space-y-4">
+          <h1 className="pt-display text-lg font-bold text-[var(--pt-ink)]">Sign-in failed</h1>
           <p className="text-sm text-[var(--pt-mut)]">{ERROR_COPY[error] ?? ERROR_COPY.oauth_failed}</p>
           <button
             type="button"
             onClick={() => router.replace("/")}
-            className="w-full rounded-full bg-[var(--pt-p)] py-3 text-sm font-semibold text-[var(--pt-onp)]"
+            className="pt-btn pt-primary h-12 w-full text-sm"
           >
             Back to Paytrol
           </button>
@@ -55,7 +55,7 @@ export default function OAuthCallbackPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f1] grid place-items-center text-sm font-medium text-[var(--pt-mut)]">
+    <div className="pt-canvas min-h-screen grid place-items-center text-sm font-medium text-[var(--pt-mut)]">
       Signing in with SplitEco…
     </div>
   );

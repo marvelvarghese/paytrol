@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Camera, Image as ImageIcon, Pause, PencilLine, Sparkles, Zap, ZapOff } from "lucide-react";
+import { Camera, Image as ImageIcon, Pause, Pencil, Sparkles, Zap, ZapOff } from "lucide-react";
 import type { PaytrolExtractionResult } from "@saas/contracts/paytrol";
 import { createPaytrolApi } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
@@ -128,6 +128,8 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
   const [starting, setStarting] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [reading, setReading] = React.useState(false);
+  // Bumped on every capture so the white shutter flash replays.
+  const [flashKey, setFlashKey] = React.useState(0);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
 
   const [autoDetect, setAutoDetect] = React.useState(true);
@@ -276,6 +278,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
   const captureFrame = React.useCallback(async () => {
     if (!cameraActive || readingRef.current) return;
+    setFlashKey((k) => k + 1);
     const file = await snapshotVideoToFile();
     if (!file) return;
     await processFile(file);
@@ -445,196 +448,162 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
   const reticleLocked = autoProbing || autoHint === "locked";
 
+  const toggleAuto = () => {
+    setAutoDetect((v) => {
+      const next = !v;
+      if (next) {
+        probeCountRef.current = 0;
+        steadyCountRef.current = 0;
+        setAutoHint("hold_steady");
+      } else {
+        setAutoHint("manual");
+      }
+      return next;
+    });
+  };
+
+  const statusLabel = !cameraActive ? (starting ? "Opening camera…" : "Point at the trip meter") : reticleLocked ? "Trip meter found" : hudLabel;
+
   return (
     <section className="space-y-3">
-      <div className="pt-glass rounded-[30px] p-1.5">
-      <div className="relative h-[300px] w-full overflow-hidden rounded-[25px] bg-[#0b1015]">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`h-full w-full object-cover transition-opacity duration-300 ${cameraActive ? "opacity-100" : "opacity-0"}`}
-        />
+      <div className="rounded-[22px] border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] p-2.5 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)]">
+        <div className="pt-meter relative h-[264px] w-full overflow-hidden rounded-[16px]">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${cameraActive ? "opacity-100" : "opacity-0"}`}
+          />
+          {cameraActive && <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45" />}
 
-        {!cameraActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(22,101,52,0.32),_rgba(10,18,14,0.96)_72%)] px-6 text-center text-white">
-            <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25">
-              {starting ? (
-                <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-[var(--pt-line)] border-t-emerald-300" />
+          {/* Status pill */}
+          <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/10 px-3 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-md">
+              {autoProbing ? (
+                <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-emerald-300" />
               ) : (
-                <Camera className="h-7 w-7" />
+                <span className={`h-2 w-2 shrink-0 rounded-full bg-emerald-400 ${reticleLocked ? "animate-ping" : "animate-pulse"}`} />
+              )}
+              <span className="truncate">{statusLabel}</span>
+            </span>
+            {cameraActive && (
+              <button
+                type="button"
+                onClick={stopCamera}
+                aria-label="Pause camera"
+                className="pt-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-slate-200 backdrop-blur-md"
+              >
+                <Pause className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Breathing corner brackets + scan line */}
+          <div
+            className={`pointer-events-none absolute inset-x-10 top-[58px] bottom-[74px] ${reticleLocked ? "" : "pt-breathe"}`}
+          >
+            <span className="absolute left-0 top-0 h-5 w-5 rounded-tl-md border-l-2 border-t-2 border-white/80" />
+            <span className="absolute right-0 top-0 h-5 w-5 rounded-tr-md border-r-2 border-t-2 border-white/80" />
+            <span className="absolute bottom-0 left-0 h-5 w-5 rounded-bl-md border-b-2 border-l-2 border-white/80" />
+            <span className="absolute bottom-0 right-0 h-5 w-5 rounded-br-md border-b-2 border-r-2 border-white/80" />
+            {cameraActive && !reading && (
+              <div className="pt-scan-line absolute inset-x-3 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+            )}
+            {!cameraActive && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                {starting ? (
+                  <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-white/20 border-t-emerald-300" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void startCamera()}
+                    className="pt-press pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
+                  >
+                    <Camera className="h-4 w-4" /> Open camera
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Shutter flash */}
+          {flashKey > 0 && <div key={flashKey} className="pt-flash pointer-events-none absolute inset-0 z-20 bg-white opacity-0" />}
+
+          {/* Bottom row: gallery · type it in / capture · auto */}
+          {!reading && (
+            <div className="absolute inset-x-4 bottom-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Choose a photo"
+                className="pt-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-slate-200 backdrop-blur-md hover:bg-white/15"
+              >
+                <ImageIcon className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onManualEntry}
+                className="pt-press flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/20"
+              >
+                <Pencil className="h-4 w-4" /> Type it in
+              </button>
+              {cameraActive ? (
+                <button
+                  type="button"
+                  onClick={toggleAuto}
+                  aria-pressed={autoDetect}
+                  aria-label={autoDetect ? "Turn off auto-detect" : "Turn on auto-detect"}
+                  className={`pt-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl backdrop-blur-md ${
+                    autoDetect ? "bg-emerald-500/85 text-white" : "bg-white/10 text-slate-200 hover:bg-white/15"
+                  }`}
+                >
+                  {autoDetect ? <Zap className="h-4 w-4 fill-current" /> : <ZapOff className="h-4 w-4" />}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void startCamera()}
+                  aria-label="Open camera"
+                  className="pt-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-slate-200 backdrop-blur-md hover:bg-white/15"
+                >
+                  <Zap className="h-4 w-4" />
+                </button>
               )}
             </div>
-            <p className="text-base font-bold tracking-tight">
-              {starting ? "Opening viewfinder…" : "Snap your instrument cluster"}
-            </p>
-            <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-white/65">
-              Point at your dashboard — live auto-detect reads &ldquo;From start&rdquo;, Trip A/B, ODO &amp; km/L
-              automatically.
-            </p>
-            {!starting && (
-              <button
-                type="button"
-                onClick={() => void startCamera()}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--pt-p)] px-5 py-2.5 text-sm font-semibold text-[var(--pt-onp)] shadow-lg shadow-black/10 ring-1 ring-white/15 transition active:scale-95 hover:opacity-90"
-              >
-                <Camera className="h-4 w-4" /> Open camera
-              </button>
-            )}
-          </div>
-        )}
+          )}
 
-        {cameraActive && (
-          <>
-            {/* Precision 4-corner reticle HUD (pulses bright emerald when locked/detecting) */}
-            <div
-              className={`pointer-events-none absolute inset-5 transition-transform duration-300 ${
-                reticleLocked ? "scale-[0.97]" : "scale-100"
-              }`}
-            >
-              <span
-                className={`absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-[3px] border-l-[3px] transition-colors ${
-                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
-                }`}
-              />
-              <span
-                className={`absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-[3px] border-r-[3px] transition-colors ${
-                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
-                }`}
-              />
-              <span
-                className={`absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] transition-colors ${
-                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
-                }`}
-              />
-              <span
-                className={`absolute bottom-0 right-0 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] transition-colors ${
-                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
-                }`}
-              />
-            </div>
-
-            {/* Top HUD bar: live auto-detect status + Auto toggle + Pause */}
-            <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-              <span className="inline-flex max-w-[66%] items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md ring-1 ring-white/10">
-                {autoProbing ? (
-                  <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[2px] border-[var(--pt-line)] border-t-emerald-300" />
-                ) : (
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      reticleLocked ? "bg-emerald-300 animate-ping" : "bg-emerald-400 animate-pulse"
-                    }`}
-                  />
-                )}
-                <span className="truncate">{hudLabel}</span>
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAutoDetect((v) => {
-                      const next = !v;
-                      if (next) {
-                        probeCountRef.current = 0;
-                        steadyCountRef.current = 0;
-                        setAutoHint("hold_steady");
-                      } else {
-                        setAutoHint("manual");
-                      }
-                      return next;
-                    });
-                  }}
-                  aria-pressed={autoDetect}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-md ring-1 transition active:scale-95 ${
-                    autoDetect
-                      ? "bg-emerald-500/85 text-white ring-emerald-300/40"
-                      : "bg-black/55 text-white/75 ring-white/15"
-                  }`}
-                  title={autoDetect ? "Disable live auto-detect" : "Enable live auto-detect"}
-                >
-                  {autoDetect ? <Zap className="h-3 w-3 fill-current" /> : <ZapOff className="h-3 w-3" />}
-                  Auto
-                </button>
-                <button
-                  type="button"
-                  onClick={stopCamera}
-                  className="rounded-full bg-black/55 p-1.5 text-white/90 backdrop-blur-md ring-1 ring-white/10 transition active:scale-95 hover:bg-black/75"
-                  aria-label="Pause camera"
-                  title="Pause camera"
-                >
-                  <Pause className="h-3.5 w-3.5" />
-                </button>
+          {reading && (
+            <div className="pt-fade-in absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/70 px-6 text-center text-white backdrop-blur-md">
+              <div className="relative flex h-14 w-14 items-center justify-center">
+                <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-white/15 border-t-emerald-400" />
+                <Sparkles className="h-5 w-5 text-emerald-300" />
               </div>
+              <p className="pt-display mt-3.5 text-sm font-bold">{statusMessage ?? "Reading dashboard…"}</p>
+              <p className="mt-1 text-[11px] text-white/65">Reading distance &amp; mileage</p>
             </div>
-
-          </>
-        )}
-
-        {/* Bottom controls on the viewfinder: gallery · capture / type it in · manual */}
-        {!reading && (
-          <div className="absolute bottom-3.5 inset-x-3.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="Choose a photo"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition active:scale-95"
-            >
-              <ImageIcon className="h-[19px] w-[19px]" />
-            </button>
-            {cameraActive ? (
-              <button
-                type="button"
-                onClick={() => void captureFrame()}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[#0e1116] shadow-lg transition active:scale-95"
-              >
-                <Camera className="h-4 w-4" /> Capture
-              </button>
-            ) : (
-              <span />
-            )}
-            <button
-              type="button"
-              onClick={onManualEntry}
-              aria-label="Type it in"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition active:scale-95"
-            >
-              <PencilLine className="h-[18px] w-[18px]" />
-            </button>
-          </div>
-        )}
-
-        {reading && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 px-6 text-center text-white backdrop-blur-md">
-            <div className="relative flex h-14 w-14 items-center justify-center">
-              <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-[var(--pt-line)] border-t-emerald-400" />
-              <Sparkles className="h-5 w-5 text-emerald-300" />
-            </div>
-            <p className="mt-3.5 text-sm font-bold tracking-tight">{statusMessage ?? "Reading dashboard…"}</p>
-            <p className="mt-1 text-[11px] text-white/65">Extracting distance &amp; mileage with SplitEco AI</p>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-      </div>
+
 
       {cameraError && (
-        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+        <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 ptdark:bg-amber-500/15 ptdark:text-amber-200">
           {cameraError}
         </p>
       )}
 
       <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void processFile(file);
-          }}
-        />
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void processFile(file);
+        }}
+      />
     </section>
   );
 }

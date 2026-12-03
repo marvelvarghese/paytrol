@@ -3,15 +3,28 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, EyeOff, HandCoins, Plus, UserPlus, X } from "lucide-react";
+import { Car, ChevronDown, ChevronLeft, EyeOff, MoreVertical, Plus, Share2, UserPlus, Wallet, X } from "lucide-react";
 import type { PaytrolBalancesResponse, PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
+import { Money, money } from "@/components/paytrol/Money";
+import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
+import { Sheet } from "@/components/paytrol/Sheet";
 import { Toast } from "@/components/paytrol/Toast";
-import { createPaytrolApi, formatMoney } from "@/lib/paytrol-api";
+import { createPaytrolApi } from "@/lib/paytrol-api";
 import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { netByPerson, netForGroup } from "@/lib/paytrol-people";
 import { useSession } from "@/lib/session";
+
+function CollapseButton({ label }: { label: string }) {
+  const { setExpanded } = usePageDrawer();
+  return (
+    <button type="button" onClick={() => setExpanded(false)} className="pt-press flex items-center gap-2 rounded-xl bg-[var(--pt-soft)] px-3 py-2">
+      <ChevronDown className="h-4 w-4 text-[var(--pt-mut)]" />
+      <span className="max-w-[140px] truncate text-xs font-bold text-[var(--pt-ink)]">{label}</span>
+    </button>
+  );
+}
 
 export default function GroupPage() {
   const router = useRouter();
@@ -24,6 +37,7 @@ export default function GroupPage() {
   const [balances, setBalances] = React.useState<PaytrolBalancesResponse | null>(() => readPaytrolCache(token, "balances"));
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
   const [adding, setAdding] = React.useState(false);
+  const [menu, setMenu] = React.useState(false);
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -62,15 +76,22 @@ export default function GroupPage() {
 
   const mySub = balances?.currentSub ?? profile?.splitecoSub ?? null;
   const currency = profile?.currency || "INR";
-  const mine = groupId ? netForGroup(balances, groupId, mySub) : 0;
+  const mine = groupId ? netForGroup(balances, groupId, mySub) / 100 : 0;
   const groupTrips = trips.filter((t) => t.splitecoGroupId === groupId);
-  const km = groupTrips.reduce((a, t) => a + t.distanceKm, 0);
+  const km = Math.round(groupTrips.reduce((a, t) => a + t.distanceKm, 0));
   const fuel = groupTrips.reduce((a, t) => a + t.totalCost, 0);
+  const inviteUrl = balances?.groups.find((g) => g.groupId === groupId)?.splitecoUrl ?? null;
   const perPerson = React.useMemo(() => {
     if (!balances || !groupId) return new Map<string, { cents: number }>();
     const only = { ...balances, groups: balances.groups.filter((g) => g.groupId === groupId) };
     return netByPerson(only, mySub);
   }, [balances, groupId, mySub]);
+  const tripsBy = React.useMemo(() => {
+    const out = new Map<string, number>();
+    for (const t of groupTrips) for (const p of t.participants) out.set(p.sub, (out.get(p.sub) ?? 0) + 1);
+    return out;
+  }, [groupTrips]);
+  const members = (group?.members ?? []).filter((m) => m.userId !== mySub);
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +103,7 @@ export default function GroupPage() {
         ...(email.trim() ? { email: email.trim() } : {}),
       });
       setGroup(g);
-      setToast(`Added ${name.trim()}`);
+      setToast(email.trim() ? `Added ${name.trim()}` : `Added ${name.trim()} as a guest`);
       setName("");
       setEmail("");
       setAdding(false);
@@ -103,7 +124,23 @@ export default function GroupPage() {
     }
   };
 
+  const invite = async () => {
+    setMenu(false);
+    if (!inviteUrl) return;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: group?.name ?? "Paytrol group", url: inviteUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl);
+      setToast("Invite link copied");
+    } catch {
+      /* share sheet dismissed */
+    }
+  };
+
   const stopTracking = async () => {
+    setMenu(false);
     if (!groupId || !window.confirm("Hide this group from Paytrol? It stays in SplitEco.")) return;
     try {
       await api.untrackGroup(groupId);
@@ -113,103 +150,164 @@ export default function GroupPage() {
     }
   };
 
+  const newTripHref = groupId ? `/home?group=${encodeURIComponent(groupId)}` : "/home";
+  const action =
+    "pt-press flex items-center justify-center gap-1.5 rounded-xl border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] py-2.5 text-xs font-semibold text-[var(--pt-ink)] shadow-sm";
+
   return (
     <MobileShell>
       <Toast message={toast} onDismiss={() => setToast(null)} />
-      <header className="flex items-center justify-between pt-2">
-        <Link href="/friends" aria-label="Back to friends" className="pt-rb">
-          <ArrowLeft className="h-5 w-5" strokeWidth={1.8} />
-        </Link>
-        <span className="text-base font-semibold">Group</span>
-        <span className="h-11 w-11" />
-      </header>
 
-      <section className="pt-glass mt-5 p-5">
-        <span className="pt-aur -right-16 -bottom-24 h-[180px] w-[180px]" />
-        <h1 className="relative truncate text-[26px] font-medium tracking-tight">{group?.name ?? "…"}</h1>
-        <div className="relative mt-3 flex -space-x-2">
-          {(group?.members ?? []).slice(0, 7).map((m) => (
-            <Avatar key={m.userId} name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="sm" className="ring-2 ring-[var(--pt-card)]" />
-          ))}
-        </div>
-        <p className="relative mt-4 text-sm text-[var(--pt-mut)]">{mine < 0 ? "You owe" : "You get back"}</p>
-        <p className="pt-money relative text-[34px] leading-tight">{formatMoney(Math.abs(mine) / 100, currency)}</p>
-        <p className="relative mt-2 text-[13px] text-[var(--pt-mut)]">
-          {groupTrips.length} trips · {Math.round(km)} km · {formatMoney(fuel, currency)} fuel
-        </p>
-      </section>
-
-      <div className="mt-5 grid grid-cols-3 gap-3 text-center text-[13px] font-medium">
-        <button type="button" onClick={() => setAdding(true)} className="flex flex-col items-center gap-2">
-          <span className="pt-rb h-14 w-14"><UserPlus className="h-6 w-6" strokeWidth={1.7} /></span>
-          Add people
-        </button>
-        <Link href="/balances" className="flex flex-col items-center gap-2">
-          <span className="pt-rb h-14 w-14"><HandCoins className="h-6 w-6" strokeWidth={1.7} /></span>
-          Settle up
-        </Link>
-        <button type="button" onClick={() => void stopTracking()} className="flex flex-col items-center gap-2">
-          <span className="pt-rb h-14 w-14"><EyeOff className="h-6 w-6" strokeWidth={1.7} /></span>
-          Hide
-        </button>
-      </div>
-
-      {groupId && (
-        <Link href={`/home?group=${encodeURIComponent(groupId)}`} className="pt-pill pt-blk mt-5 h-14 w-full justify-center text-base font-semibold">
-          <Plus className="h-5 w-5" /> New trip with this group
-        </Link>
-      )}
-
-      <section className="pt-sheet -mx-[22px] mt-5 min-h-[30vh] px-[22px] pb-6 pt-2">
-        <div className="mx-auto h-1 w-[38px] rounded-full bg-[var(--pt-line)]" />
-        <h2 className="pt-3 pb-1 text-center text-lg font-medium">Members</h2>
-        {error && <p className="py-2 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
-        {(group?.members ?? []).map((m) => {
-          const n = perPerson.get(m.userId)?.cents ?? 0;
-          const isMe = m.userId === mySub;
-          return (
-            <div key={m.userId} className="flex items-center gap-3 py-2.5">
-              <Avatar name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="lg" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-base font-semibold">{isMe ? "You" : m.displayName}</span>
-                <span className="block text-xs text-[var(--pt-mut)]">{m.isPlaceholder ? "Guest" : m.email ?? ""}</span>
-              </span>
-              {!isMe && n !== 0 && (
-                <span className={`text-sm font-semibold tabular-nums ${n > 0 ? "text-[var(--pt-pos)]" : "text-[var(--pt-neg)]"}`}>
-                  {n > 0 ? "+" : "−"}
-                  {formatMoney(Math.abs(n) / 100, currency)}
-                </span>
-              )}
-              {!isMe && (
-                <button type="button" aria-label={`Remove ${m.displayName}`} onClick={() => void remove(m.userId, m.displayName)} className="grid h-8 w-8 place-items-center rounded-full text-[var(--pt-mut)] hover:bg-[var(--pt-soft)]">
-                  <X className="h-4 w-4" />
+      <PageDrawer
+        resting={
+          <>
+            <Link href="/friends" aria-label="Back to friends" className="pt-rb pt-press">
+              <ChevronLeft className="h-5 w-5" />
+            </Link>
+            <h1 className="pt-display text-base font-bold">Group</h1>
+            <button type="button" aria-label="Group options" onClick={() => setMenu(true)} className="pt-rb pt-press">
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </>
+        }
+        expandedBar={
+          <>
+            <CollapseButton label={group?.name ?? "Group"} />
+            <Link href={newTripHref} className="pt-btn pt-primary h-9 px-4 text-xs">
+              <Plus className="h-3.5 w-3.5" /> Trip
+            </Link>
+          </>
+        }
+        hero={
+          <>
+            <div className="px-5 pb-4">
+              <div className="pt-iri p-5">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h2 className="truncate text-xl font-bold">{group?.name ?? "…"}</h2>
+                  <div className="flex shrink-0 items-center -space-x-1.5">
+                    {(group?.members ?? []).slice(0, 4).map((m) => (
+                      <Avatar key={m.userId} name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="xs" className="h-7 w-7 ring-2 ring-white ptdark:ring-slate-900" />
+                    ))}
+                  </div>
+                </div>
+                <span className="text-xs font-medium text-[var(--pt-mut)]">{mine < 0 ? "You owe" : "You get back"}</span>
+                <div className="pt-money mb-3 mt-0.5 text-[32px] leading-tight">
+                  <Money amount={Math.abs(mine)} currency={currency} />
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-200/60 pt-2.5 text-xs tabular-nums text-[var(--pt-mut)] ptdark:border-white/10">
+                  <span>
+                    Trips <strong className="text-[var(--pt-ink)]">{groupTrips.length}</strong>
+                  </span>
+                  <span>
+                    Driven <strong className="text-[var(--pt-ink)]">{km} km</strong>
+                  </span>
+                  <span>
+                    Fuel <strong className="text-[var(--pt-ink)]">{money(fuel, currency, true)}</strong>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5 px-5 pb-3 text-center">
+              <button type="button" onClick={() => setAdding(true)} className={action}>
+                <UserPlus className="h-4 w-4" /> Add
+              </button>
+              <Link href="/balances" className={action}>
+                <Wallet className="h-4 w-4" /> Settle
+              </Link>
+              {inviteUrl ? (
+                <button type="button" onClick={() => void invite()} className={action}>
+                  <Share2 className="h-4 w-4" /> Invite
+                </button>
+              ) : (
+                <button type="button" onClick={() => void stopTracking()} className={action}>
+                  <EyeOff className="h-4 w-4" /> Hide
                 </button>
               )}
             </div>
-          );
-        })}
-      </section>
-
-      {adding && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30" onClick={() => setAdding(false)}>
-          <form
-            role="dialog"
-            aria-modal="true"
-            aria-label="Add people"
-            onSubmit={add}
-            onClick={(e) => e.stopPropagation()}
-            className="pt-sheet w-full max-w-md space-y-3 px-[22px] pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
-          >
-            <div className="mx-auto h-1 w-[38px] rounded-full bg-[var(--pt-line)]" />
-            <h2 className="pt-3 text-[22px] font-medium tracking-tight">Add to {group?.name}</h2>
-            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" className="h-12 w-full rounded-full bg-[var(--pt-soft)] px-5 text-[15px] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]" />
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (optional)" aria-label="Email" className="h-12 w-full rounded-full bg-[var(--pt-soft)] px-5 text-[15px] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]" />
-            <button type="submit" disabled={busy || !name.trim()} className="pt-pill pt-blk h-14 w-full justify-center text-base font-semibold disabled:opacity-50">
-              {busy ? "Adding…" : "Add"}
+            <div className="px-5 pb-4">
+              <Link href={newTripHref} className="pt-btn pt-primary h-12 w-full text-sm shadow-lg">
+                <Car className="h-4 w-4" /> New trip with this group
+              </Link>
+            </div>
+          </>
+        }
+      >
+        {error && <p className="py-3 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
+        {members.length === 0 ? (
+          <div className="pt-pop py-10 text-center">
+            <p className="pt-display font-bold">Just you so far</p>
+            <button type="button" onClick={() => setAdding(true)} className="pt-btn pt-tint mt-3">
+              <UserPlus className="h-4 w-4" /> Add people
             </button>
-          </form>
+          </div>
+        ) : (
+          members.map((m, idx) => {
+            const n = (perPerson.get(m.userId)?.cents ?? 0) / 100;
+            const count = tripsBy.get(m.userId) ?? 0;
+            return (
+              <div key={m.userId} style={{ "--i": idx } as React.CSSProperties} className="pt-stagger flex items-center justify-between gap-2 py-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-[15px] font-semibold">{m.displayName}</p>
+                      {m.isPlaceholder && (
+                        <span className="rounded-md bg-[var(--pt-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pt-mut)]">Guest</span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--pt-mut)]">
+                      {count} trip{count === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="text-right">
+                    {Math.abs(n) < 0.005 ? (
+                      <span className="text-xs font-semibold text-[var(--pt-faint)]">Settled</span>
+                    ) : (
+                      <>
+                        <p className="pt-display text-[15px] font-bold tabular-nums">{money(Math.abs(n), currency)}</p>
+                        <p className={`text-[11px] font-semibold ${n > 0 ? "text-[var(--pt-pos)]" : "text-[var(--pt-neg)]"}`}>{n > 0 ? "Owes" : "You owe"}</p>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.displayName}`}
+                    onClick={() => void remove(m.userId, m.displayName)}
+                    className="pt-press grid h-8 w-8 place-items-center rounded-lg text-[var(--pt-faint)] hover:bg-[var(--pt-soft)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </PageDrawer>
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title={`Add to ${group?.name ?? "group"}`}>
+        <form onSubmit={add} className="space-y-3">
+          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" className="pt-field" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (leave empty for a guest rider)" aria-label="Email" className="pt-field" />
+          <button type="submit" disabled={busy || !name.trim()} className="pt-btn pt-primary h-12 w-full text-sm disabled:opacity-50">
+            {busy ? "Adding…" : "Add"}
+          </button>
+        </form>
+      </Sheet>
+
+      <Sheet open={menu} onClose={() => setMenu(false)} title={group?.name ?? "Group"}>
+        <div className="space-y-2">
+          {inviteUrl && (
+            <button type="button" onClick={() => void invite()} className="pt-btn pt-tint h-12 w-full justify-start text-sm">
+              <Share2 className="h-4 w-4" /> Share invite link
+            </button>
+          )}
+          <button type="button" onClick={() => void stopTracking()} className="pt-btn pt-tint h-12 w-full justify-start text-sm text-[var(--pt-neg)]">
+            <EyeOff className="h-4 w-4" /> Hide from Paytrol
+          </button>
         </div>
-      )}
+      </Sheet>
     </MobileShell>
   );
 }

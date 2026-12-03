@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/session";
 import { BottomNav } from "./BottomNav";
 
-export function MobileShell({ children }: { children: React.ReactNode }) {
+/**
+ * The phone frame: a full-height column with the screen above a static tab bar.
+ * Screens built on PageDrawer fill it edge to edge; pass `scroll` for plain
+ * scrolling pages (Profile, Setup) to get padding and an inner scroller.
+ */
+export function MobileShell({ children, scroll = false }: { children: React.ReactNode; scroll?: boolean }) {
   const { token } = useSession();
   const router = useRouter();
   const [ready, setReady] = React.useState(false);
@@ -17,25 +22,25 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
     }
   }, [token, router]);
 
-  if (!ready || !token) {
-    return (
-      <div className="pt-sky min-h-screen flex flex-col justify-between">
-        <main className="flex-1 max-w-md w-full mx-auto px-[22px] pt-[max(1.25rem,env(safe-area-inset-top))] pb-28">
-          <div className="space-y-4 animate-pulse">
-            <div className="h-9 w-40 rounded-full bg-[var(--pt-glass)]" />
-            <div className="h-[300px] w-full rounded-[30px] bg-[var(--pt-glass)]" />
-            <div className="h-40 rounded-[30px] bg-[var(--pt-card)]" />
-          </div>
-        </main>
-        <BottomNav />
+  const body =
+    !ready || !token ? (
+      <div className="flex-1 space-y-4 px-5 pt-5 animate-pulse">
+        <div className="h-8 w-36 rounded-xl bg-[var(--pt-raise)]" />
+        <div className="h-[260px] rounded-[22px] bg-[var(--pt-raise)]" />
+        <div className="h-40 rounded-[26px] bg-[var(--pt-card)]" />
       </div>
+    ) : scroll ? (
+      <div className="pt-enter flex-1 overflow-y-auto scrollbar-none px-5 pb-6 pt-4">{children}</div>
+    ) : (
+      children
     );
-  }
 
   return (
-    <div className="pt-sky min-h-screen flex flex-col justify-between">
-      <main className="flex-1 max-w-md w-full mx-auto px-[22px] pt-[max(1rem,env(safe-area-inset-top))] pb-28">{children}</main>
-      <BottomNav />
+    <div className="pt-canvas fixed inset-0 flex justify-center">
+      <div className="relative flex h-full w-full max-w-[412px] flex-col overflow-hidden">
+        <main className="relative flex flex-1 flex-col overflow-hidden pt-[env(safe-area-inset-top)]">{body}</main>
+        <BottomNav />
+      </div>
     </div>
   );
 }

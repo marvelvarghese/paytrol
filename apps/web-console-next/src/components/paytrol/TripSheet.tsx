@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Car, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Search, Users, X, Zap } from "lucide-react";
+import { AlertTriangle, Car, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Search, SlidersHorizontal, X, Zap } from "lucide-react";
 import type {
   FuelType,
   PaytrolExtractionResult,
@@ -11,10 +11,12 @@ import type {
   PaytrolVehicle,
   SplitMode,
 } from "@saas/contracts/paytrol";
-import { createPaytrolApi, currencySymbol, formatMoney } from "@/lib/paytrol-api";
+import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
 import { AuthPhoto } from "./AuthPhoto";
 import { Avatar } from "./Avatar";
+import { Money, money } from "./Money";
+import { Sheet } from "./Sheet";
 import { rankTripNames, TripNameField } from "./TripNameField";
 import { TripWhenField } from "./TripWhenField";
 
@@ -36,6 +38,8 @@ interface TripSheetProps {
   editingTrip?: PaytrolTrip | null;
   /** Opens a new trip with every member of this group ticked. */
   presetGroupId?: string | null;
+  /** Opens a NEW trip prefilled from this one (swipe-to-repeat), dated today. */
+  templateTrip?: PaytrolTrip | null;
 }
 
 interface PersonOption {
@@ -95,6 +99,7 @@ export function TripSheet({
   localPreviewUrl,
   editingTrip,
   presetGroupId = null,
+  templateTrip = null,
 }: TripSheetProps) {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
@@ -118,6 +123,7 @@ export function TripSheet({
   const [customPct, setCustomPct] = React.useState<Record<string, string>>({});
   const [customKm, setCustomKm] = React.useState<Record<string, string>>({});
   const [photoExpanded, setPhotoExpanded] = React.useState(false);
+  const [splitOpen, setSplitOpen] = React.useState(false);
 
   const [addingRider, setAddingRider] = React.useState(false);
   const [newRiderName, setNewRiderName] = React.useState("");
@@ -210,6 +216,7 @@ export function TripSheet({
     setAddingRider(false);
     setPhotoExpanded(false);
     setPeopleSearch("");
+    setSplitOpen(Boolean(editingTrip && editingTrip.splitMode !== "equal"));
 
     if (editingTrip) {
       setDistanceKm(String(editingTrip.distanceKm));
@@ -234,6 +241,43 @@ export function TripSheet({
       setCustomPct(pctMap);
       setCustomKm(kmMap);
       setSelectedReadingKey(null);
+      return;
+    }
+
+    if (templateTrip) {
+      const t = templateTrip;
+      const veh =
+        vehicles.find((v) => v.defaultMileage === t.avgMileageKmpl && v.defaultPrice === t.fuelPricePerLiter) ??
+        vehicles.find((v) => v.defaultPrice === t.fuelPricePerLiter) ??
+        vehicles.find((v) => v.isDefault) ??
+        vehicles[0] ??
+        null;
+      setSelectedVehicleId(veh?.id ?? null);
+      setActiveFuelType(veh?.fuelType ?? profile?.defaultFuelType ?? "petrol");
+      setDistanceKm(String(t.distanceKm));
+      setAvgMileageKmpl(String(t.avgMileageKmpl));
+      setFuelPrice(String(t.fuelPricePerLiter));
+      setSelectedReadingKey(null);
+      setTripName(t.name ?? "");
+      setTripDate("");
+      setSplitMode(t.splitMode);
+      setSplitOpen(t.splitMode !== "equal");
+      setSelectedSubs(t.participants.map((p) => p.sub));
+      const pctMap: Record<string, string> = {};
+      const kmMap: Record<string, string> = {};
+      for (const p of t.participants) {
+        if (p.customPercentage !== null && p.customPercentage !== undefined) pctMap[p.sub] = String(p.customPercentage);
+        if (p.customKm !== null && p.customKm !== undefined) kmMap[p.sub] = String(p.customKm);
+      }
+      setCustomPct(pctMap);
+      setCustomKm(kmMap);
+      if (t.splitecoGroupId && groups.some((g) => g.id === t.splitecoGroupId)) {
+        setGroupId(t.splitecoGroupId);
+        setGroupOverride("manual");
+      } else {
+        setGroupId(null);
+        setGroupOverride(t.splitecoGroupId ? "auto" : "none");
+      }
       return;
     }
 
@@ -280,7 +324,7 @@ export function TripSheet({
     } else {
       setSelectedSubs([]);
     }
-  }, [open, editingTrip, extraction, profile, mySub, groups, presetGroupId, allGroups]);
+  }, [open, editingTrip, templateTrip, extraction, profile, mySub, groups, presetGroupId, allGroups]);
 
   // Smart smallest-group auto-selection whenever selectedSubs changes.
   React.useEffect(() => {
@@ -327,8 +371,6 @@ export function TripSheet({
       if (!hasAny) distributeEvenPct(selectedSubs);
     }
   };
-
-  if (!open) return null;
 
   const dist = Number(distanceKm) || 0;
   const mil = Number(avgMileageKmpl) || 0;
@@ -536,590 +578,513 @@ export function TripSheet({
 
   const isMeSelected = mySub ? selectedSubs.includes(mySub) : false;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[93vh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] bg-transparent shadow-2xl">
-        {/* Grab handle + Sticky Header */}
-        <div className="shrink-0 border-b border-[var(--pt-line)] bg-[var(--pt-card)] px-4 pt-2.5 pb-3 backdrop-blur-md">
-          <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-300/80" />
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-extrabold tracking-tight text-[var(--pt-ink)]">
-                {editingTrip ? "Edit trip" : "Verify & split fuel"}
-              </h2>
-              <p className="text-[11px] font-medium text-[var(--pt-mut)]">Synced directly to SplitEco</p>
-            </div>
-            <div className="flex items-center gap-2">
-              {totalCost > 0 && (
-                <span className="rounded-full bg-[var(--pt-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--pt-ink)] tabular-nums">
-                  {formatMoney(totalCost, currency)}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close sheet"
-                className="rounded-full bg-[var(--pt-soft)] p-1.5 text-[var(--pt-mut)] transition active:scale-95 hover:bg-[var(--pt-soft)]"
+  const isEv = activeFuelType === "electric";
+  const unit = isEv ? "kWh" : "L";
+  const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId) ?? null;
+  const pickVehicle = (id: string) => {
+    const v = vehicles.find((x) => x.id === id);
+    if (!v) return;
+    setSelectedVehicleId(v.id);
+    setActiveFuelType(v.fuelType);
+    if (v.defaultPrice > 0) setFuelPrice(String(v.defaultPrice));
+    if (v.defaultMileage > 0 && !(extraction && extraction.avgMileageKmpl > 0)) {
+      setAvgMileageKmpl(String(v.defaultMileage));
+    }
+  };
+  const faces: PersonOption[] = [
+    ...(mySub ? [peopleBySub.get(mySub) ?? { sub: mySub, displayName: "You", email: null, avatarUrl: null, recentOrder: -1 }] : []),
+    ...visiblePeople,
+  ];
+  const splitLabel =
+    splitMode === "distance" ? "Splitting by km" : splitMode === "custom" ? "Custom % split" : "Split by km / Splitting ways";
+  const each = selectedSubs.length > 0 ? totalCost / selectedSubs.length : 0;
+  const tint = "rounded-xl bg-[var(--pt-soft)]";
+  const chip = (on: boolean) =>
+    `pt-press shrink-0 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition-colors ${
+      on ? "bg-[var(--pt-p)] text-[var(--pt-onp)]" : "bg-[var(--pt-soft)] text-[var(--pt-ink)]"
+    }`;
+
+  const header = (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--pt-chip)] text-white">
+          {isEv ? <Zap className="h-5 w-5" /> : <Car className="h-5 w-5" />}
+        </div>
+        <div className="min-w-0">
+          <h2 className="pt-display text-lg font-bold leading-tight text-[var(--pt-ink)]">
+            {editingTrip ? "Edit trip" : "New trip"}
+          </h2>
+          {!editingTrip && vehicles.length > 0 ? (
+            <label className="relative inline-flex items-center gap-1 text-xs font-medium text-[var(--pt-mut)]">
+              <span className="sr-only">Vehicle</span>
+              <select
+                value={selectedVehicleId ?? ""}
+                onChange={(e) => pickVehicle(e.target.value)}
+                className="appearance-none bg-transparent pr-4 focus:outline-none"
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-0 h-3 w-3" />
+            </label>
+          ) : (
+            <p className="text-xs font-medium text-[var(--pt-mut)]">{selectedVehicle?.name ?? "Synced to SplitEco"}</p>
+          )}
+        </div>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close" className="pt-rb pt-tint">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
+  return (
+    <Sheet open={open} onClose={onClose} title={editingTrip ? "Edit trip" : "New trip"} header={header}>
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+        {previewUrl && (
+          <div className="overflow-hidden rounded-xl bg-black">
+            <AuthPhoto
+              src={previewUrl}
+              alt="Dashboard cluster preview"
+              className={`w-full object-cover transition-all duration-300 ${photoExpanded ? "max-h-80" : "h-20"}`}
+            />
+            <button
+              type="button"
+              onClick={() => setPhotoExpanded((v) => !v)}
+              className="flex w-full items-center justify-center gap-1 bg-black/80 py-1.5 text-[11px] font-semibold text-white/90"
+            >
+              {photoExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {photoExpanded ? "Hide photo" : "Show dashboard photo"}
+            </button>
           </div>
+        )}
+
+        <div>
+          <Money amount={totalCost} currency={currency} className="pt-money block text-[38px] leading-none text-[var(--pt-ink)]" />
+          <p className="mt-1.5 text-xs tabular-nums text-[var(--pt-mut)]">
+            {fuelUsedLiters.toFixed(2)} {isEv ? "kWh of energy" : "L of fuel"}
+          </p>
         </div>
 
-        {/* Scrollable body */}
-        <form id={formId} onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
-          {previewUrl && (
-            <div className="overflow-hidden rounded-2xl bg-black ring-1 ring-black/10">
-              <AuthPhoto
-                src={previewUrl}
-                alt="Dashboard cluster preview"
-                className={`w-full object-cover transition-all ${photoExpanded ? "max-h-80" : "h-24"}`}
-              />
+        {lowConfidence && (
+          <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900 ptdark:bg-amber-500/15 ptdark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>{extraction?.message || "Double-check the readings — glare or blur lowered AI confidence."}</span>
+          </div>
+        )}
+
+        {(detectedTrips.length > 0 || (odometerKm !== null && odometerKm > 0)) && (
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none" role="group" aria-label="Detected on dashboard">
+            <Gauge className="h-4 w-4 shrink-0 text-[var(--pt-mut)]" />
+            {detectedTrips.map((item, idx) => {
+              const key = `trip-${idx}`;
+              const active = selectedReadingKey === key || Number(distanceKm) === item.distanceKm;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setDistanceKm(String(item.distanceKm));
+                    setSelectedReadingKey(key);
+                  }}
+                  className={`${chip(active)} inline-flex items-center gap-1.5 tabular-nums`}
+                >
+                  {active && <Check className="h-3.5 w-3.5" />}
+                  {item.label} <span className="font-bold">{item.distanceKm} km</span>
+                </button>
+              );
+            })}
+            {odometerKm !== null && odometerKm > 0 && (
               <button
                 type="button"
-                onClick={() => setPhotoExpanded((v) => !v)}
-                className="flex w-full items-center justify-center gap-1 bg-black/80 py-1.5 text-[11px] font-semibold text-white/90"
-              >
-                {photoExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                {photoExpanded ? "Collapse photo" : "Expand dashboard photo"}
-              </button>
-            </div>
-          )}
-
-          {/* Saved vehicles switcher (Petrol / Diesel / Electric) */}
-          {!editingTrip && vehicles.length > 0 && (
-            <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pt-ink)]">
-                <Car className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
-                <span>Vehicle</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {vehicles.map((v) => {
-                  const selected = selectedVehicleId === v.id;
-                  const isEv = v.fuelType === "electric";
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedVehicleId(v.id);
-                        setActiveFuelType(v.fuelType);
-                        if (v.defaultPrice > 0) setFuelPrice(String(v.defaultPrice));
-                        if (v.defaultMileage > 0 && !(extraction && extraction.avgMileageKmpl > 0)) {
-                          setAvgMileageKmpl(String(v.defaultMileage));
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
-                        selected
-                          ? isEv
-                            ? "border-sky-600 bg-sky-50 text-sky-800"
-                            : "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
-                          : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
-                      }`}
-                    >
-                      {isEv && <Zap className="h-3 w-3" />}
-                      <span>{v.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {lowConfidence && (
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-300/80 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <span>
-                {extraction?.message || "Double-check the readings — glare or blur lowered AI confidence."}
-              </span>
-            </div>
-          )}
-
-          {/* Detected dashboard readings switcher (From start / Trip A / ODO) */}
-          {(detectedTrips.length > 0 || (odometerKm !== null && odometerKm > 0)) && (
-            <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pt-ink)]">
-                <Gauge className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
-                <span>Detected on dashboard</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {detectedTrips.map((item, idx) => {
-                  const key = `trip-${idx}`;
-                  const active = selectedReadingKey === key || Number(distanceKm) === item.distanceKm;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setDistanceKm(String(item.distanceKm));
-                        setSelectedReadingKey(key);
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] tabular-nums ${
-                        active
-                          ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
-                          : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
-                      }`}
-                    >
-                      {active && <Check className="h-3.5 w-3.5" />}
-                      <span>{item.label}</span>
-                      <span className="font-bold">{item.distanceKm} km</span>
-                    </button>
-                  );
-                })}
-                {odometerKm !== null && odometerKm > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDistanceKm(String(odometerKm));
-                      setSelectedReadingKey("odo");
-                    }}
-                    title="Current odometer reading"
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] tabular-nums ${
-                      selectedReadingKey === "odo"
-                        ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
-                        : "border-transparent bg-[var(--pt-card)] text-[var(--pt-mut)]"
-                    }`}
-                  >
-                    {selectedReadingKey === "odo" && <Check className="h-3.5 w-3.5" />}
-                    <span>ODO</span>
-                    <span className="font-semibold">{odometerKm.toLocaleString("en-IN")} km</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Readings */}
-          <div className="grid grid-cols-3 gap-2 rounded-[22px] bg-[var(--pt-soft)] p-3.5">
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">Distance (km)</span>
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                required
-                value={distanceKm}
-                onChange={(e) => {
-                  setDistanceKm(e.target.value);
-                  setSelectedReadingKey(null);
+                aria-pressed={selectedReadingKey === "odo"}
+                onClick={() => {
+                  setDistanceKm(String(odometerKm));
+                  setSelectedReadingKey("odo");
                 }}
-                placeholder="12.4"
-                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">
-                {activeFuelType === "electric" ? "Eff. (km/kWh)" : "Mileage (km/L)"}
-              </span>
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                required
-                value={avgMileageKmpl}
-                onChange={(e) => setAvgMileageKmpl(e.target.value)}
-                placeholder={activeFuelType === "electric" ? "7.5" : "14.5"}
-                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">
-                Rate ({sym}/{activeFuelType === "electric" ? "kWh" : "L"})
-              </span>
-              <input
-                type="number"
-                step="0.01"
-                min="0.1"
-                required
-                value={fuelPrice}
-                onChange={(e) => setFuelPrice(e.target.value)}
-                placeholder={activeFuelType === "electric" ? "12" : "105"}
-                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
-              />
-            </label>
+                className={`${chip(selectedReadingKey === "odo")} inline-flex items-center gap-1.5 tabular-nums`}
+              >
+                ODO <span className="font-bold">{odometerKm.toLocaleString("en-IN")} km</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 gap-2">
+          <label className={`${tint} flex items-center gap-1 px-3 py-2.5`}>
+            <input
+              type="number"
+              step="0.1"
+              min="0.1"
+              required
+              inputMode="decimal"
+              aria-label="Distance in km"
+              value={distanceKm}
+              onChange={(e) => {
+                setDistanceKm(e.target.value);
+                setSelectedReadingKey(null);
+              }}
+              placeholder="12.4"
+              className="w-full min-w-0 bg-transparent text-xs font-bold tabular-nums text-[var(--pt-ink)] focus:outline-none"
+            />
+            <span className="text-[11px] text-[var(--pt-mut)]">km</span>
+          </label>
+          <label className={`${tint} flex items-center gap-1 px-3 py-2.5`}>
+            <input
+              type="number"
+              step="0.1"
+              min="0.1"
+              required
+              inputMode="decimal"
+              aria-label={isEv ? "Efficiency in km per kWh" : "Mileage in km per litre"}
+              value={avgMileageKmpl}
+              onChange={(e) => setAvgMileageKmpl(e.target.value)}
+              placeholder={isEv ? "7.5" : "14.5"}
+              className="w-full min-w-0 bg-transparent text-xs font-bold tabular-nums text-[var(--pt-ink)] focus:outline-none"
+            />
+            <span className="whitespace-nowrap text-[11px] text-[var(--pt-mut)]">{isEv ? "km/kWh" : "km/L"}</span>
+          </label>
+          <label className={`${tint} flex items-center gap-1 px-3 py-2.5`}>
+            <span className="text-[11px] text-[var(--pt-mut)]">{sym}</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.1"
+              required
+              inputMode="decimal"
+              aria-label={`Fuel price per ${unit}`}
+              value={fuelPrice}
+              onChange={(e) => setFuelPrice(e.target.value)}
+              placeholder={isEv ? "12" : "105"}
+              className="w-full min-w-0 bg-transparent text-xs font-bold tabular-nums text-[var(--pt-ink)] focus:outline-none"
+            />
+            <span className="text-[11px] text-[var(--pt-mut)]">/{unit}</span>
+          </label>
+        </div>
+
+        <TripNameField
+          value={tripName}
+          onChange={setTripName}
+          names={rankedTripNames}
+          trailing={<TripWhenField value={tripDate} onChange={setTripDate} />}
+        />
+
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="pt-display text-sm font-bold text-[var(--pt-ink)]">Who rode</h3>
+            {!editingTrip && lastTripSubs.length > 1 && (
+              <button
+                type="button"
+                onClick={applyLastTripCrew}
+                className="pt-press flex items-center gap-1.5 rounded-xl bg-[var(--pt-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--pt-ink)]"
+              >
+                <History className="h-3.5 w-3.5" /> Last crew
+              </button>
+            )}
           </div>
 
-          {/* Live formula hero card */}
-          <div className="flex items-end justify-between px-1 pt-1">
-            <div>
-              <p className="text-[13px] text-[var(--pt-mut)]">
-                {activeFuelType === "electric" ? "Total charge cost" : "Total fuel cost"}
-              </p>
-              <p className="pt-money text-[38px] leading-tight">{formatMoney(totalCost, currency)}</p>
-            </div>
-            <div className="pb-1.5 text-right text-xs text-[var(--pt-mut)] tabular-nums">
-              <p className="font-semibold">
-                {fuelUsedLiters.toFixed(3)} {activeFuelType === "electric" ? "kWh" : "L"} used
-              </p>
-              <p>
-                {selectedSubs.length > 0
-                  ? splitMode === "equal"
-                    ? `${formatMoney(totalCost / selectedSubs.length, currency)} / person`
-                    : `${selectedSubs.length} riders · ${splitMode === "distance" ? "by km" : "custom %"}`
-                  : "Pick riders below"}
-              </p>
-            </div>
-          </div>
+          {otherPeople.length > MAX_RECENT_PEOPLE && (
+            <label className={`${tint} mb-3 flex items-center gap-2 px-3 py-2`}>
+              <Search className="h-3.5 w-3.5 text-[var(--pt-mut)]" />
+              <span className="sr-only">Search people</span>
+              <input
+                type="search"
+                value={peopleSearch}
+                onChange={(e) => setPeopleSearch(e.target.value)}
+                placeholder={`Search all ${otherPeople.length} people`}
+                className="w-full bg-transparent text-xs text-[var(--pt-ink)] focus:outline-none"
+              />
+            </label>
+          )}
 
-          {/* Recent people & rider picker */}
-          <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[var(--pt-ink)]">Who rode with you?</span>
-              <div className="flex items-center gap-1.5">
-                {!editingTrip && lastTripSubs.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={applyLastTripCrew}
-                    className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--pt-line)] bg-[var(--pt-soft)] px-2.5 text-[11px] font-semibold text-[var(--pt-ink)] transition active:scale-95 hover:border-[var(--pt-line)]"
-                  >
-                    <History className="h-3 w-3 text-[var(--pt-ink)]" /> Last crew
-                  </button>
-                )}
-                {mySub && (
-                  <button
-                    type="button"
-                    onClick={() => toggleSub(mySub)}
-                    aria-pressed={isMeSelected}
-                    className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition active:scale-95 ${
-                      isMeSelected
-                        ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
-                        : "border-[var(--pt-line)] bg-[var(--pt-soft)] text-[var(--pt-mut)]"
-                    }`}
-                  >
-                    {isMeSelected && <Check className="h-3 w-3" />}
-                    Include me
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {otherPeople.length > 0 && (
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--pt-mut)]" />
-                <input
-                  type="search"
-                  value={peopleSearch}
-                  onChange={(e) => setPeopleSearch(e.target.value)}
-                  placeholder={
-                    otherPeople.length > MAX_RECENT_PEOPLE
-                      ? `Search all ${otherPeople.length} people…`
-                      : "Search people…"
-                  }
-                  className="h-9 w-full rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] pl-8 pr-3 text-xs text-[var(--pt-ink)] outline-none focus:border-[var(--pt-ink)] focus:bg-[var(--pt-card)]"
-                />
-              </div>
-            )}
-
-            {visiblePeople.length > 0 ? (
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap gap-1.5">
-                  {visiblePeople.map((person) => {
-                    const checked = selectedSubs.includes(person.sub);
-                    return (
-                      <button
-                        key={person.sub}
-                        type="button"
-                        onClick={() => toggleSub(person.sub)}
-                        aria-pressed={checked}
-                        className={`inline-flex h-10 items-center gap-2 rounded-full border pl-1 pr-3.5 text-sm font-medium transition active:scale-[0.98] ${
-                          checked
-                            ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
-                            : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
-                        }`}
-                      >
-                        <Avatar
-                          name={person.displayName}
-                          seed={person.sub}
-                          src={person.avatarUrl}
-                          size="sm"
-                          highlight={checked}
-                        />
-                        <span>{person.displayName}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {hiddenCount > 0 && (
-                  <p className="text-[11px] text-[var(--pt-mut)]">
-                    Showing 6 recent · search above to find {hiddenCount} more
-                  </p>
-                )}
-              </div>
-            ) : searchQuery ? (
-              <p className="text-xs text-[var(--pt-mut)]">No people match &ldquo;{peopleSearch.trim()}&rdquo;.</p>
-            ) : (
-              <p className="text-xs text-[var(--pt-mut)]">
-                No riders yet. Add friends on the <strong>Friends</strong> tab.
-              </p>
-            )}
-
-            {/* Split mode selector: Equal | Custom km | Custom % */}
-            <div className="space-y-2 border-t border-[var(--pt-line)] pt-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[var(--pt-ink)]">Split mode</span>
-                <div className="inline-flex rounded-xl bg-[var(--pt-soft)] p-0.5 text-xs">
-                  {(
-                    [
-                      { id: "equal", label: "Equal" },
-                      { id: "distance", label: "Custom km" },
-                      { id: "custom", label: "Custom %" },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => handleSelectSplitMode(m.id)}
-                      className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                        splitMode === m.id ? "bg-[var(--pt-card)] text-[var(--pt-ink)] shadow-xs" : "text-[var(--pt-mut)] hover:text-[var(--pt-ink)]"
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {splitMode === "custom" && selectedSubs.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl bg-[var(--pt-soft)] px-3 py-1.5 text-[11px]">
-                  <span
-                    className={`font-bold tabular-nums ${
-                      Math.abs(pctTotal - 100) <= 0.01 ? "text-[var(--pt-ink)]" : "text-amber-700"
-                    }`}
-                  >
-                    Total: {pctTotal.toFixed(1)}% {Math.abs(pctTotal - 100) <= 0.01 ? "✓" : "(needs 100%)"}
+          <div className="-mx-5 flex items-start gap-3 overflow-x-auto scrollbar-none px-5 pb-1" data-no-drag>
+            {faces.map((person) => {
+              const selected = selectedSubs.includes(person.sub);
+              const isMe = person.sub === mySub;
+              const name = isMe ? "You" : person.displayName.split(" ")[0] ?? person.displayName;
+              return (
+                <button
+                  key={person.sub}
+                  type="button"
+                  onClick={() => toggleSub(person.sub)}
+                  aria-pressed={isMe ? isMeSelected : selected}
+                  aria-label={`${isMe ? "You" : person.displayName}${selected ? ", riding" : ""}`}
+                  className="pt-press flex w-12 shrink-0 flex-col items-center gap-1"
+                >
+                  <span className="relative">
+                    <Avatar
+                      name={person.displayName}
+                      seed={person.sub}
+                      src={person.avatarUrl}
+                      size="lg"
+                      highlight={isMe}
+                      className={`transition-opacity duration-200 ${selected ? "" : "opacity-45"}`}
+                    />
+                    {selected && (
+                      <span className="pt-pop absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--pt-p)] text-[var(--pt-onp)] ring-2 ring-[var(--pt-card)]">
+                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                      </span>
+                    )}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => distributeEvenPct(selectedSubs)}
-                    className="font-semibold text-[var(--pt-ink)] hover:underline"
-                  >
-                    Split evenly
-                  </button>
-                </div>
-              )}
-
-              {splitMode === "distance" && selectedSubs.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl bg-[var(--pt-soft)] px-3 py-1.5 text-[11px]">
-                  <span className="font-semibold text-[var(--pt-mut)] tabular-nums">
-                    Combined: <strong className="text-[var(--pt-ink)]">{kmTotal.toFixed(1)} km</strong>
-                  </span>
-                  {distanceKm && (
-                    <button
-                      type="button"
-                      onClick={() => matchAllToTripKm(selectedSubs)}
-                      className="font-semibold text-[var(--pt-ink)] hover:underline"
-                    >
-                      Match {distanceKm} km
-                    </button>
+                  <span className="w-full truncate text-center text-[11px] font-medium text-[var(--pt-mut)]">{name}</span>
+                  {selected && (
+                    <span className="text-[11px] font-bold tabular-nums text-[var(--pt-ink)]">
+                      {money(liveSharesBySub[person.sub] ?? 0, currency, true)}
+                    </span>
                   )}
-                </div>
-              )}
-            </div>
-
-            {/* Selected riders breakdown */}
-            {selectedSubs.length > 0 && (
-              <div className="space-y-1.5">
-                {selectedSubs.map((sub) => {
-                  const person = peopleBySub.get(sub);
-                  const isMe = sub === mySub;
-                  const share = liveSharesBySub[sub] ?? 0;
-                  const name = person?.displayName || "Rider";
-                  return (
-                    <div
-                      key={sub}
-                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--pt-ink)]/25 bg-[var(--pt-soft)] px-2.5 py-2"
-                    >
-                      <Avatar name={name} seed={sub} src={person?.avatarUrl ?? null} size="sm" highlight={isMe} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-[var(--pt-ink)]">
-                          {name} {isMe && <span className="text-xs font-medium text-[var(--pt-ink)]">(You)</span>}
-                        </p>
-                        <p className="text-xs font-extrabold text-[var(--pt-ink)] tabular-nums">
-                          {formatMoney(share, currency)}
-                        </p>
-                      </div>
-
-                      {splitMode === "distance" && (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.1"
-                            value={customKm[sub] ?? ""}
-                            onChange={(e) => setCustomKm((prev) => ({ ...prev, [sub]: e.target.value }))}
-                            placeholder={distanceKm || "km"}
-                            aria-label={`Distance in km for ${name}`}
-                            className="w-20 rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2 py-1 text-right text-xs font-bold text-[var(--pt-ink)] tabular-nums outline-none focus:border-[var(--pt-ink)]"
-                          />
-                          <span className="text-[11px] font-semibold text-[var(--pt-mut)]">km</span>
-                        </div>
-                      )}
-
-                      {splitMode === "custom" && (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="1"
-                            value={customPct[sub] ?? ""}
-                            onChange={(e) => setCustomPct((prev) => ({ ...prev, [sub]: e.target.value }))}
-                            placeholder="%"
-                            aria-label={`Percentage for ${name}`}
-                            className="w-16 rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2 py-1 text-right text-xs font-bold text-[var(--pt-ink)] tabular-nums outline-none focus:border-[var(--pt-ink)]"
-                          />
-                          <span className="text-[11px] font-semibold text-[var(--pt-mut)]">%</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => toggleSub(sub)}
-                        aria-label={`Remove ${name}`}
-                        className="rounded-full p-1 text-[var(--pt-mut)] hover:bg-[var(--pt-card)] hover:text-[var(--pt-ink)]"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                </button>
+              );
+            })}
+            {activeGroup && !editingTrip && (
+              <button
+                type="button"
+                onClick={() => setAddingRider((v) => !v)}
+                aria-expanded={addingRider}
+                className="pt-press flex w-12 shrink-0 flex-col items-center gap-1"
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-dashed border-[var(--pt-faint)] text-[var(--pt-mut)]">
+                  <Plus className="h-4 w-4" />
+                </span>
+                <span className="text-[11px] font-medium text-[var(--pt-mut)]">Guest</span>
+              </button>
             )}
           </div>
+          {hiddenCount > 0 && (
+            <p className="mt-1 text-[11px] text-[var(--pt-mut)]">Search to find {hiddenCount} more</p>
+          )}
+          {searchQuery && visiblePeople.length === 0 && (
+            <p className="mt-1 text-xs text-[var(--pt-mut)]">No one matches &ldquo;{peopleSearch.trim()}&rdquo;.</p>
+          )}
+          {faces.length <= 1 && !searchQuery && (
+            <p className="mt-1 text-xs text-[var(--pt-mut)]">Add friends on the Friends tab.</p>
+          )}
 
-          {/* Smart SplitEco group selector */}
-          <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--pt-ink)]">
-                <Users className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
-                <span>SplitEco group</span>
-                {activeGroup && groupOverride === "auto" && (
-                  <span className="rounded-full bg-[var(--pt-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pt-ink)]">
-                    Auto-matched
-                  </span>
-                )}
-              </div>
-              {!editingTrip && activeGroup && (
+          {addingRider && activeGroup && (
+            <div className="pt-enter mt-3 space-y-2 rounded-xl bg-[var(--pt-soft)] p-3">
+              <input
+                type="text"
+                value={newRiderName}
+                onChange={(e) => setNewRiderName(e.target.value)}
+                placeholder="Guest name"
+                aria-label="Guest name"
+                className="w-full rounded-xl bg-[var(--pt-card)] px-3 py-2.5 text-sm text-[var(--pt-ink)] outline-none"
+              />
+              <input
+                type="email"
+                value={newRiderEmail}
+                onChange={(e) => setNewRiderEmail(e.target.value)}
+                placeholder="Email (optional)"
+                aria-label="Guest email"
+                className="w-full rounded-xl bg-[var(--pt-card)] px-3 py-2.5 text-sm text-[var(--pt-ink)] outline-none"
+              />
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setGroupId(null);
-                    setGroupOverride("none");
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--pt-line)] bg-[var(--pt-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--pt-mut)] transition active:scale-95 hover:border-[var(--pt-line)] hover:text-[var(--pt-ink)]"
+                  onClick={() => void handleAddRider()}
+                  className="pt-press flex-1 rounded-xl bg-[var(--pt-p)] py-2.5 text-xs font-semibold text-[var(--pt-onp)]"
                 >
-                  <X className="h-3 w-3" /> Split without group
+                  Add to {activeGroup.name}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAddingRider(false)}
+                  className="pt-press rounded-xl bg-[var(--pt-card)] px-4 py-2.5 text-xs font-semibold text-[var(--pt-mut)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="-mx-5 flex items-center gap-2 overflow-x-auto scrollbar-none px-5" role="group" aria-label="SplitEco group">
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              disabled={Boolean(editingTrip)}
+              aria-pressed={groupId === g.id}
+              onClick={() => handleManualGroupChange(g.id)}
+              className={`${chip(groupId === g.id)} disabled:opacity-60`}
+            >
+              {g.name}
+              {groupId === g.id && groupOverride === "auto" && <span className="ml-1.5 text-[10px] font-bold opacity-70">Auto</span>}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={Boolean(editingTrip)}
+            aria-pressed={!groupId}
+            onClick={() => handleManualGroupChange("")}
+            className={`${chip(!groupId)} disabled:opacity-60`}
+          >
+            No group
+          </button>
+        </div>
+
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => setSplitOpen((v) => !v)}
+            aria-expanded={splitOpen}
+            className="pt-press flex w-full items-center justify-between rounded-xl bg-[var(--pt-soft)] px-4 py-3.5 text-sm font-semibold text-[var(--pt-ink)]"
+          >
+            <span className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-[var(--pt-pos)]" />
+              {splitLabel}
+            </span>
+            <ChevronUp
+              className="h-4 w-4 text-[var(--pt-mut)] transition-transform duration-300"
+              style={{ transform: splitOpen ? "rotate(180deg)" : "rotate(0deg)" }}
+            />
+          </button>
+
+          <div
+            className="overflow-hidden transition-all duration-300"
+            style={{
+              maxHeight: splitOpen ? 520 : 0,
+              opacity: splitOpen ? 1 : 0,
+              marginTop: splitOpen ? 10 : 0,
+              transitionTimingFunction: "var(--pt-spring)",
+            }}
+            aria-hidden={!splitOpen}
+          >
+            <div className="space-y-3 rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] p-3.5">
+              <div className="pt-seg grid-cols-3 !bg-slate-200/70 ptdark:!bg-white/10">
+                {(
+                  [
+                    { id: "equal", label: "Equal" },
+                    { id: "distance", label: "By km" },
+                    { id: "custom", label: "Custom %" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    tabIndex={splitOpen ? 0 : -1}
+                    aria-pressed={splitMode === m.id}
+                    onClick={() => handleSelectSplitMode(m.id)}
+                    className="pt-press"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {splitMode === "equal" ? (
+                <p className="text-[11px] text-[var(--pt-mut)]">
+                  Splitting {money(totalCost, currency)} equally ({money(each, currency)} each across {selectedSubs.length}{" "}
+                  {selectedSubs.length === 1 ? "rider" : "riders"}).
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    {selectedSubs.map((sub) => {
+                      const person = peopleBySub.get(sub);
+                      const name = sub === mySub ? "You" : person?.displayName ?? "Rider";
+                      return (
+                        <label
+                          key={sub}
+                          className="flex items-center justify-between gap-1 rounded-xl border border-[var(--pt-line)] bg-[var(--pt-card)] px-3 py-2"
+                        >
+                          <span className="truncate text-xs font-semibold text-[var(--pt-ink)]">{name}</span>
+                          <span className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min="0"
+                              step={splitMode === "distance" ? "0.1" : "1"}
+                              max={splitMode === "custom" ? "100" : undefined}
+                              tabIndex={splitOpen ? 0 : -1}
+                              value={(splitMode === "distance" ? customKm[sub] : customPct[sub]) ?? ""}
+                              onChange={(e) =>
+                                splitMode === "distance"
+                                  ? setCustomKm((prev) => ({ ...prev, [sub]: e.target.value }))
+                                  : setCustomPct((prev) => ({ ...prev, [sub]: e.target.value }))
+                              }
+                              placeholder={splitMode === "distance" ? distanceKm || "km" : "%"}
+                              aria-label={`${splitMode === "distance" ? "Km" : "Percent"} for ${name}`}
+                              className="w-12 bg-transparent text-right text-xs font-bold tabular-nums text-[var(--pt-ink)] focus:outline-none"
+                            />
+                            <span className="text-[10px] text-[var(--pt-faint)]">{splitMode === "distance" ? "km" : "%"}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    {splitMode === "custom" ? (
+                      <>
+                        <span
+                          className={`font-bold tabular-nums ${
+                            Math.abs(pctTotal - 100) <= 0.01 ? "text-[var(--pt-ink)]" : "text-amber-600"
+                          }`}
+                        >
+                          Total {pctTotal.toFixed(1)}%{Math.abs(pctTotal - 100) <= 0.01 ? " ✓" : " · needs 100%"}
+                        </span>
+                        <button
+                          type="button"
+                          tabIndex={splitOpen ? 0 : -1}
+                          onClick={() => distributeEvenPct(selectedSubs)}
+                          className="font-semibold text-[var(--pt-ink)]"
+                        >
+                          Split evenly
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold tabular-nums text-[var(--pt-mut)]">
+                          Combined <strong className="text-[var(--pt-ink)]">{kmTotal.toFixed(1)} km</strong>
+                        </span>
+                        {distanceKm && (
+                          <button
+                            type="button"
+                            tabIndex={splitOpen ? 0 : -1}
+                            onClick={() => matchAllToTripKm(selectedSubs)}
+                            className="font-semibold text-[var(--pt-ink)]"
+                          >
+                            Everyone {distanceKm} km
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </>
               )}
             </div>
-
-            <select
-              value={groupId ?? ""}
-              disabled={Boolean(editingTrip)}
-              onChange={(e) => handleManualGroupChange(e.target.value)}
-              className="w-full rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] px-3 py-2 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:border-[var(--pt-ink)]"
-            >
-              <option value="">Direct split (no group)</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} ({g.members.length} members)
-                </option>
-              ))}
-            </select>
-
-            {!activeGroup && (
-              <p className="text-[11px] text-[var(--pt-mut)]">
-                Sent to SplitEco as a direct split between selected riders without a group.
-              </p>
-            )}
-
-            {activeGroup && !editingTrip && (
-              <div>
-                {!addingRider ? (
-                  <button
-                    type="button"
-                    onClick={() => setAddingRider(true)}
-                    className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-semibold text-[var(--pt-ink)]"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add new rider to {activeGroup.name}
-                  </button>
-                ) : (
-                  <div className="mt-1.5 space-y-2 rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] p-2.5">
-                    <input
-                      type="text"
-                      value={newRiderName}
-                      onChange={(e) => setNewRiderName(e.target.value)}
-                      placeholder="Rider name"
-                      className="w-full rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      type="email"
-                      value={newRiderEmail}
-                      onChange={(e) => setNewRiderEmail(e.target.value)}
-                      placeholder="Email (optional — links SplitEco account)"
-                      className="w-full rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2.5 py-1.5 text-xs"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleAddRider()}
-                        className="rounded-lg bg-[var(--pt-p)] px-3 py-1.5 text-xs font-semibold text-[var(--pt-onp)]"
-                      >
-                        Add to SplitEco
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAddingRider(false)}
-                        className="rounded-lg bg-[var(--pt-card)] px-3 py-1.5 text-xs font-medium text-[var(--pt-mut)]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
-          <TripNameField value={tripName} onChange={setTripName} names={rankedTripNames} />
-          <TripWhenField value={tripDate} onChange={setTripDate} />
-
           {error && (
-            <p className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+            <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 ptdark:bg-rose-500/15 ptdark:text-rose-300">
               {error}
             </p>
           )}
-        </form>
 
-        {/* Sticky thumb-zone CTA bar */}
-        <div className="shrink-0 bg-[var(--pt-card)] px-[22px] pt-2 pb-[calc(0.85rem+env(safe-area-inset-bottom))]">
-          {!editingTrip && (
-            <p className="pb-2 text-center text-xs text-[var(--pt-mut)]">
-              {activeGroup ? `In ${activeGroup.name}` : "Direct split"}
-            </p>
-          )}
-          <button
-            type="submit"
-            form={formId}
-            disabled={saving || selectedSubs.length === 0}
-            className="h-14 w-full rounded-full bg-[var(--pt-p)] text-base font-semibold text-[var(--pt-onp)] shadow-[0_8px_20px_var(--pt-shadow)] transition active:scale-[0.99] disabled:opacity-50 tabular-nums"
-          >
-            {saving
-              ? "Saving to SplitEco…"
-              : editingTrip
-                ? `Update trip · ${formatMoney(totalCost, currency)}`
-                : splitMode === "equal" && selectedSubs.length > 1
-                  ? `Save trip · ${formatMoney(totalCost / selectedSubs.length, currency)} each`
-                  : `Save trip · ${formatMoney(totalCost, currency)}`}
-          </button>
+          <div className="sticky bottom-0 -mx-5 bg-gradient-to-t from-[var(--pt-card)] from-70% to-transparent px-5 pb-1 pt-3">
+            {!editingTrip && (
+              <p className="pb-2 text-center text-[11px] font-medium text-[var(--pt-mut)]">
+                {activeGroup ? `In ${activeGroup.name}` : "Direct split · no group"}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={saving || selectedSubs.length === 0}
+              className="pt-press w-full rounded-xl bg-[var(--pt-p)] py-3.5 text-sm font-semibold tabular-nums text-[var(--pt-onp)] shadow-lg disabled:opacity-50"
+            >
+              {saving
+                ? "Saving to SplitEco…"
+                : editingTrip
+                  ? `Update trip · ${money(totalCost, currency)}`
+                  : splitMode === "equal" && selectedSubs.length > 1
+                    ? `Save trip · ${money(each, currency, true)} each`
+                    : `Save trip · ${money(totalCost, currency)}`}
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      </form>
+    </Sheet>
   );
 }

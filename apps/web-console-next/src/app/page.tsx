@@ -24,19 +24,19 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen pt-sky text-[var(--pt-ink)] flex flex-col justify-between px-5 py-10">
-      <div className="mx-auto w-full max-w-md flex-1 flex flex-col justify-center">
+    <div className="min-h-screen pt-canvas text-[var(--pt-ink)] flex flex-col justify-between px-5 py-10">
+      <div className="pt-enter mx-auto w-full max-w-[412px] flex-1 flex flex-col justify-center">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--pt-p)] text-[var(--pt-onp)]">
-            <Fuel className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F1419] text-white ptdark:bg-white ptdark:text-slate-950">
+            <Fuel className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[var(--pt-ink)]">Paytrol</h1>
+            <h1 className="pt-display text-2xl font-bold text-[var(--pt-ink)]">Paytrol</h1>
             <p className="text-xs font-medium text-[var(--pt-mut)]">Powered by SplitEco</p>
           </div>
         </div>
 
-        <h2 className="text-[32px] font-light leading-[1.15] tracking-tight">
+        <h2 className="pt-display text-[30px] font-extrabold leading-[1.15]">
           Snap your dashboard. Split fuel in one tap.
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--pt-mut)]">
@@ -45,8 +45,8 @@ export default function LandingPage() {
         </p>
 
         <div className="mt-7 space-y-2.5">
-          <div className="flex items-start gap-3.5 pt-glass p-3.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pt-card)] text-[var(--pt-ink)]">
+          <div className="pt-iri pt-stagger flex items-start gap-3.5 p-3.5" style={{ "--i": 1 } as React.CSSProperties}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--pt-ink)] shadow-sm ptdark:bg-white/15">
               <Camera className="h-4.5 w-4.5" />
             </span>
             <div>
@@ -56,8 +56,8 @@ export default function LandingPage() {
               </p>
             </div>
           </div>
-          <div className="flex items-start gap-3.5 pt-glass p-3.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pt-card)] text-[var(--pt-ink)]">
+          <div className="pt-iri pt-stagger flex items-start gap-3.5 p-3.5" style={{ "--i": 2 } as React.CSSProperties}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--pt-ink)] shadow-sm ptdark:bg-white/15">
               <Split className="h-4.5 w-4.5" />
             </span>
             <div>
@@ -67,8 +67,8 @@ export default function LandingPage() {
               </p>
             </div>
           </div>
-          <div className="flex items-start gap-3.5 pt-glass p-3.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pt-card)] text-[var(--pt-ink)]">
+          <div className="pt-iri pt-stagger flex items-start gap-3.5 p-3.5" style={{ "--i": 3 } as React.CSSProperties}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--pt-ink)] shadow-sm ptdark:bg-white/15">
               <Wallet className="h-4.5 w-4.5" />
             </span>
             <div>
@@ -85,7 +85,7 @@ export default function LandingPage() {
             type="button"
             disabled={signingIn}
             onClick={signInWithSplitEco}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--pt-p)] py-4 text-base font-semibold text-[var(--pt-onp)] transition active:scale-[0.99] disabled:opacity-70"
+            className="pt-btn pt-primary h-14 w-full text-base disabled:opacity-70"
           >
             {signingIn ? "Connecting to SplitEco…" : "Continue with SplitEco"}
             {!signingIn && <ArrowRight className="h-4.5 w-4.5" />}

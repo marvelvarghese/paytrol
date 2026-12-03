@@ -146,5 +146,10 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Paytrol dark mode lives on <html data-pt-dark="1"> (next-themes owns the `dark` class).
+    function ({ addVariant }) {
+      addVariant("ptdark", 'html[data-pt-dark="1"] &');
+    },
+  ],
 };

@@ -1,0 +1,16 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-9
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Native mobile redesign from the owner's design file - Manrope type, slate canvas, draggable sheets, swipe-to-repeat, motion
+  components:
+    - web-console-next
+  acceptance:
+    - Every tab uses a hero plus a draggable white sheet that expands to full screen with a compact top bar
+    - Trip rows swipe left to repeat a split; modals are bottom sheets that spring in and drag down to dismiss
+    - Home keeps the live camera in a dark meter card with breathing brackets, scan line and shutter flash
+    - Light and dark appearance, Manrope and Plus Jakarta Sans, rounded-xl buttons with press feedback
+    - Typecheck, lint and Next.js build pass cleanly

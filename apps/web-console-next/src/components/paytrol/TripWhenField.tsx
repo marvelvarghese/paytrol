@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Calendar, Check } from "lucide-react";
+import { Calendar } from "lucide-react";
 
 function toDayString(date: Date): string {
   const y = date.getFullYear();
@@ -24,64 +24,66 @@ interface TripWhenFieldProps {
   onChange: (value: string) => void;
 }
 
-const CHIP =
-  "relative inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium transition active:scale-[0.98]";
-const ON = "border-[var(--pt-ink)] bg-[var(--pt-soft)] text-[var(--pt-ink)]";
-const OFF = "border-[var(--pt-line)] bg-[var(--pt-soft)] text-[var(--pt-ink)] hover:border-[var(--pt-line)]";
-
+/**
+ * Compact "when" control that sits at the end of the trip-name row:
+ * shows Today / Yesterday / a date; tap to choose Today, Yesterday or any
+ * earlier day.
+ */
 export function TripWhenField({ value, onChange }: TripWhenFieldProps) {
-  const labelId = React.useId();
+  const dateRef = React.useRef<HTMLInputElement>(null);
   const now = new Date();
   const today = toDayString(now);
   const yesterday = toDayString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
   const isToday = !value || value === today;
   const isYesterday = value === yesterday;
-  const isOther = !isToday && !isYesterday;
+  const label = isToday
+    ? "Today"
+    : isYesterday
+      ? "Yesterday"
+      : parseTripDate(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const choice = isToday ? "today" : isYesterday ? "yesterday" : "other";
 
   return (
-    <div className="space-y-2 rounded-2xl bg-[var(--pt-card)] p-3 shadow-sm">
-      <p id={labelId} className="text-xs font-semibold text-[var(--pt-ink)]">
-        When
-      </p>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={labelId}>
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-pressed={isToday}
-          className={`${CHIP} ${isToday ? ON : OFF}`}
-        >
-          {isToday && <Check className="h-3.5 w-3.5" />}
-          Today
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(yesterday)}
-          aria-pressed={isYesterday}
-          className={`${CHIP} ${isYesterday ? ON : OFF}`}
-        >
-          {isYesterday && <Check className="h-3.5 w-3.5" />}
-          Yesterday
-        </button>
-        <label className={`${CHIP} cursor-pointer ${isOther ? ON : OFF}`}>
-          {isOther ? <Check className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}
-          {isOther
-            ? parseTripDate(value).toLocaleDateString("en-IN", {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-              })
-            : "Pick a date"}
-          <input
-            type="date"
-            value={isOther ? value : ""}
-            max={today}
-            min="2000-01-01"
-            onChange={(e) => onChange(e.target.value === today ? "" : e.target.value)}
-            aria-label="Pick the day of the trip"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-      </div>
-    </div>
+    <span className="relative flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--pt-mut)]">
+      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+      <span aria-hidden="true">{label}</span>
+      <select
+        value={choice}
+        aria-label={`Trip day: ${label}`}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === "today") onChange("");
+          else if (v === "yesterday") onChange(yesterday);
+          else {
+            const el = dateRef.current;
+            if (el && typeof el.showPicker === "function") {
+              try {
+                el.showPicker();
+                return;
+              } catch {
+                /* fall through to focusing the input */
+              }
+            }
+            el?.focus();
+          }
+        }}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      >
+        <option value="today">Today</option>
+        <option value="yesterday">Yesterday</option>
+        <option value="other">{choice === "other" ? label : "Pick a day…"}</option>
+      </select>
+      <input
+        ref={dateRef}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={!isToday && !isYesterday ? value : ""}
+        max={today}
+        min="2000-01-01"
+        onChange={(e) => onChange(e.target.value === today ? "" : e.target.value)}
+        className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+      />
+    </span>
   );
 }
