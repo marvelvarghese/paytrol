@@ -5,6 +5,7 @@ import * as React from "react";
 export type CameraState = "idle" | "live" | "reading";
 
 let currentState: CameraState = "idle";
+let pendingStart = false;
 const stateListeners = new Set<() => void>();
 const startListeners = new Set<() => void>();
 const captureListeners = new Set<() => void>();
@@ -27,7 +28,17 @@ export function useCameraState(): CameraState {
 }
 
 export function requestCameraStart(): void {
+  if (startListeners.size === 0) {
+    pendingStart = true;
+    return;
+  }
   startListeners.forEach((fn) => fn());
+}
+
+export function takeCameraStartRequest(): boolean {
+  if (!pendingStart) return false;
+  pendingStart = false;
+  return true;
 }
 
 export function onCameraStartRequest(cb: () => void): () => void {

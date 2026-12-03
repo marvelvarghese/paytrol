@@ -74,6 +74,7 @@ export default function HomePage() {
         </header>
 
         <HomeScanner
+          paused={sheetOpen}
           onExtracted={(res, localUrl) => {
             setExtraction(res);
             setPreviewUrl(localUrl);
