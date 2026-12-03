@@ -13,6 +13,36 @@ import {
 } from "@/lib/scan-events";
 
 const IDLE_MS = 60_000;
+const MAX_SCAN_DIM = 1024;
+const SCAN_JPEG_QUALITY = 0.82;
+
+/** Resize & JPEG-compress large phone gallery photos (~5–12 MB -> ~100 KB) for fast Vision AI scans. */
+async function compressImageFile(file: File): Promise<File> {
+  if (typeof window === "undefined" || file.size < 180_000) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_SCAN_DIM / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", SCAN_JPEG_QUALITY),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], "dashboard-upload.jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
 
 interface HomeScannerProps {
   paused?: boolean;
@@ -112,9 +142,10 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
       setReading(true);
       setCameraState("reading");
       setStatusMessage("Reading From start, Trip & ODO…");
-      const previewUrl = URL.createObjectURL(file);
+      const optimized = await compressImageFile(file);
+      const previewUrl = URL.createObjectURL(optimized);
       try {
-        const result = await api.extractDashboard(file);
+        const result = await api.extractDashboard(optimized);
         stopCamera();
         onExtracted(result, previewUrl);
       } catch (err) {
@@ -147,14 +178,14 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     if (!video || !cameraActive || reading) return;
     const vw = video.videoWidth || 1280;
     const vh = video.videoHeight || 960;
-    const scale = Math.min(1, 1280 / Math.max(vw, vh));
+    const scale = Math.min(1, MAX_SCAN_DIM / Math.max(vw, vh));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(vw * scale);
     canvas.height = Math.round(vh * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", SCAN_JPEG_QUALITY));
     if (!blob) return;
     const file = new File([blob], "dashboard-capture.jpg", { type: "image/jpeg" });
     await processFile(file);

@@ -312,6 +312,16 @@ async function readErrorMessage(res: Response): Promise<string> {
   }
 }
 
+const ISOLATE_CACHE_TTL_MS = 10 * 60 * 1000;
+const homeCache = new Map<string, { value: SplitecoHome; expiresAt: number }>();
+const subCache = new Map<string, { value: string; expiresAt: number }>();
+
+export function getCachedSplitecoOrgSlug(userId: string): string | null {
+  const entry = homeCache.get(userId);
+  if (!entry || entry.expiresAt <= Date.now()) return null;
+  return entry.value.slug;
+}
+
 export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fetch) {
   const issuer = env.SPLITECO_ISSUER?.replace(/\/+$/, "") ?? "";
   const http: typeof fetch = fetcher ?? splitecoFetcher<typeof fetch>(env);
@@ -341,6 +351,8 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
       }
 
       async function disconnect(): Promise<void> {
+        homeCache.delete(userId);
+        subCache.delete(userId);
         tokenPromise = Promise.resolve(fail("disconnected", "SplitEco disconnected Paytrol"));
         try {
           await env.IDENTITY_WORKER?.fetch("http://identity-worker/v1/internal/spliteco/disconnect", {
@@ -389,14 +401,23 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
 
       function home(): Promise<SplitecoResult<SplitecoHome>> {
         if (!homePromise) {
+          const cached = homeCache.get(userId);
+          if (cached && cached.expiresAt > Date.now()) {
+            homePromise = Promise.resolve({ ok: true, value: cached.value });
+            return homePromise;
+          }
           homePromise = (async (): Promise<SplitecoResult<SplitecoHome>> => {
             const r = await call("GET", "/v1/organizations");
             if (!r.ok) return r;
             const orgs = Array.isArray(r.value.organizations) ? r.value.organizations : [];
             const first = orgs.find((o): o is { id: string; slug?: unknown } => isRecord(o) && typeof o.id === "string");
-            return first
-              ? { ok: true, value: { id: first.id, slug: typeof first.slug === "string" && first.slug ? first.slug : null } }
-              : fail("not_found", "No SplitEco organization found");
+            if (!first) return fail("not_found", "No SplitEco organization found");
+            const val: SplitecoHome = {
+              id: first.id,
+              slug: typeof first.slug === "string" && first.slug ? first.slug : null,
+            };
+            homeCache.set(userId, { value: val, expiresAt: Date.now() + ISOLATE_CACHE_TTL_MS });
+            return { ok: true, value: val };
           })();
         }
         return homePromise;
@@ -463,6 +484,8 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
           return { ok: true, value: parseSplitecoOdometerScan(r.value.scan) };
         },
         async resolveSub() {
+          const cached = subCache.get(userId);
+          if (cached && cached.expiresAt > Date.now()) return cached.value;
           if (!env.IDENTITY_WORKER) return null;
           try {
             const res = await env.IDENTITY_WORKER.fetch("http://identity-worker/v1/internal/spliteco/people", {
@@ -474,7 +497,9 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
             const data = await readData(res);
             const people = Array.isArray(data?.people) ? data.people : [];
             const match = people.find((p): p is { sub?: unknown } => isRecord(p) && typeof p.sub === "string");
-            return match ? String(match.sub) : null;
+            const sub = match ? String(match.sub) : null;
+            if (sub) subCache.set(userId, { value: sub, expiresAt: Date.now() + ISOLATE_CACHE_TTL_MS });
+            return sub;
           } catch {
             return null;
           }

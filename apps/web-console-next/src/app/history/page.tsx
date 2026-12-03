@@ -8,6 +8,7 @@ import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Toast } from "@/components/paytrol/Toast";
 import { TripSheet } from "@/components/paytrol/TripSheet";
 import { createPaytrolApi, formatMoney } from "@/lib/paytrol-api";
+import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
 function formatRelativeDate(tripDate: string | null, createdAt: string): string {
@@ -33,13 +34,19 @@ export default function HistoryPage() {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
-  const [profile, setProfile] = React.useState<PaytrolProfile | null>(null);
-  const [groups, setGroups] = React.useState<PaytrolGroup[]>([]);
-  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>([]);
-  const [trips, setTrips] = React.useState<PaytrolTrip[]>([]);
+  const cachedTrips = React.useMemo(() => readPaytrolCache(token, "trips"), [token]);
+  const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
+  const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
+  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
+  const [groups, setGroups] = React.useState<PaytrolGroup[]>(() => {
+    if (!cachedGroups) return [];
+    const set = new Set(cachedGroups.trackedIds);
+    return cachedGroups.groups.filter((g) => set.has(g.id));
+  });
+  const [trips, setTrips] = React.useState<PaytrolTrip[]>(() => cachedTrips ?? []);
   const [query, setQuery] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState<string>("all");
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(() => cachedTrips === null);
   const [editing, setEditing] = React.useState<PaytrolTrip | null>(null);
   const [expandedPhoto, setExpandedPhoto] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -47,7 +54,7 @@ export default function HistoryPage() {
 
   const load = React.useCallback(async () => {
     if (!token) return;
-    setLoading(true);
+    if (!readPaytrolCache(token, "trips")) setLoading(true);
     try {
       const [p, gRes, t] = await Promise.all([
         api.getProfile(),
@@ -59,6 +66,9 @@ export default function HistoryPage() {
       setAllGroups(gRes.groups);
       setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
+      writePaytrolCache(token, "profile", p);
+      writePaytrolCache(token, "allGroups", gRes);
+      writePaytrolCache(token, "trips", t);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load trips.");
     } finally {

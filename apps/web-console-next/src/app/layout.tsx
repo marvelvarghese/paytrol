@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "../styles/globals.css";
 import { Providers } from "./providers";
 import { headers } from "next/headers";
-import { rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
+import { apiEdgeWorkersDevUrl, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
 import { InstallPrompt } from "@/components/paytrol/InstallPrompt";
 
 const SPLASH_SCREENS: [number, number, number][] = [
@@ -46,8 +46,13 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const config = await requestConfig();
+  const apiOrigin = apiEdgeWorkersDevUrl((config.deployEnv === "prod" ? "prod" : "stage"), config);
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href={apiOrigin} />
+      </head>
       <body className="min-h-screen bg-[#f4f6f1] text-slate-900 antialiased">
         <script
           dangerouslySetInnerHTML={{

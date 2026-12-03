@@ -38,6 +38,7 @@ export function BottomNav() {
       <Link
         key={item.href}
         href={item.href}
+        prefetch={true}
         aria-current={active ? "page" : undefined}
         className={cn(
           "flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] transition-colors touch-manipulation",
