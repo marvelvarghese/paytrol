@@ -134,6 +134,7 @@ export default function HomePage() {
         onClose={() => setSheetOpen(false)}
         profile={profile}
         groups={groups}
+        trips={trips}
         onGroupsChanged={() => void loadData()}
         onSaved={(saved) => setTrips((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)])}
         extraction={extraction}

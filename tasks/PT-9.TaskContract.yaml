@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-9
+spec:
+  goal: Upgrade Paytrol trip review UX and API with multi-reading AI detection (From start default + ODO), recent people + smallest-group auto-selection + optional non-group split, custom km per-person split, and upstream TripNameField/TripWhenField suggestions.
+  affects:
+    - tasks/PT-9.TaskContract.yaml
+    - packages/contracts/**
+    - apps/projects-worker/**
+    - tests/projects-worker/**
+    - apps/web-console-next/**
+  doneWhen:
+    - SplitEco odometer scan returns all detectedTrips (From start default) and odometerKm
+    - Trips API supports equal, custom %, and custom km (distance) splits as well as optional non-group direct splits
+    - TripSheet includes reading pills, recent people, auto-selected smallest group with unselect toggle, custom km inputs, TripNameField suggestions, and TripWhenField
+  gates: []

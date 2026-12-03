@@ -5,13 +5,15 @@
 // Cloudflare 1042 same-account workers.dev fetches), and automatically
 // disconnects Paytrol sessions when SplitEco answers 401.
 
-import type { ExtractionConfidence } from "@saas/contracts/paytrol";
+import type { DetectedDashboardTrip, ExtractionConfidence } from "@saas/contracts/paytrol";
 import { splitecoFetcher } from "@saas/contracts/spliteco-fetch";
 import type { Env } from "../env.js";
 
 export interface SplitecoOdometerScan {
   distanceKm: number;
   avgMileageKmpl: number;
+  odometerKm: number | null;
+  detectedTrips: DetectedDashboardTrip[];
   confidenceDistance: ExtractionConfidence;
   confidenceMileage: ExtractionConfidence;
   rawText: string;
@@ -64,7 +66,7 @@ export interface SplitecoHome {
 }
 
 export interface SplitecoFuelExpenseBody {
-  groupId: string;
+  groupId: string | null;
   description: string;
   category: "transport";
   currency: string;
@@ -231,23 +233,39 @@ function confidenceFromScore(score: unknown): ExtractionConfidence {
   return "low";
 }
 
+const FROM_START_RE = /since\s*start|from\s*start|after\s*start|current\s*trip/i;
+
 /** Parse SplitEco POST /splits/scan `{ scan }` odometer output into Paytrol dashboard readings. */
 export function parseSplitecoOdometerScan(value: unknown): SplitecoOdometerScan | null {
   if (!isRecord(value) || value.kind !== "odometer" || !isRecord(value.odometer)) return null;
   const odo = value.odometer;
   const unit = typeof odo.unit === "string" ? odo.unit : "km";
 
-  // Prefer the first trip meter ("Since start", "TRIP A", "TRIP") over total ODO reading
-  let rawDistance = 0;
+  const detectedTrips: DetectedDashboardTrip[] = [];
   if (Array.isArray(odo.trips)) {
     for (const t of odo.trips) {
       if (isRecord(t) && typeof t.value === "number" && Number.isFinite(t.value) && t.value > 0) {
-        rawDistance = t.value;
-        break;
+        const rawLabel = typeof t.label === "string" && t.label.trim() ? t.label.trim() : "Trip";
+        const isFromStart = FROM_START_RE.test(rawLabel);
+        detectedTrips.push({
+          label: isFromStart ? "From start" : rawLabel,
+          distanceKm: toKilometres(t.value, unit),
+          isFromStart,
+        });
       }
     }
   }
-  const distanceKm = toKilometres(rawDistance, unit);
+  // Put "From start" first if present so it's always the default selected reading
+  const fromStart = detectedTrips.find((t) => t.isFromStart);
+  const orderedTrips = fromStart
+    ? [fromStart, ...detectedTrips.filter((t) => t !== fromStart)]
+    : detectedTrips;
+
+  const distanceKm = orderedTrips[0]?.distanceKm ?? 0;
+  const odometerKm =
+    typeof odo.reading === "number" && Number.isFinite(odo.reading) && odo.reading > 0
+      ? toKilometres(odo.reading, unit)
+      : null;
 
   let avgMileageKmpl = 0;
   if (isRecord(odo.economy) && typeof odo.economy.value === "number" && odo.economy.value > 0) {
@@ -258,6 +276,8 @@ export function parseSplitecoOdometerScan(value: unknown): SplitecoOdometerScan 
   return {
     distanceKm,
     avgMileageKmpl,
+    odometerKm,
+    detectedTrips: orderedTrips,
     confidenceDistance: distanceKm > 0 ? baseConf : "low",
     confidenceMileage: avgMileageKmpl > 0 ? baseConf : "low",
     rawText: typeof value.summary === "string" ? value.summary : "",

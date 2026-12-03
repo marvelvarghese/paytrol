@@ -50,6 +50,31 @@ export function splitByPercentages(totalCost: number, percentages: number[]): nu
   return floored.map(fromMinorUnits);
 }
 
+/**
+ * Split a total proportionally by each rider's kilometres (largest-remainder
+ * rounding so shares always sum exactly to totalCost).
+ */
+export function splitByDistances(totalCost: number, kms: number[]): number[] | null {
+  if (kms.length === 0) return null;
+  if (kms.some((v) => !Number.isFinite(v) || v < 0)) return null;
+  const totalKm = kms.reduce((sum, v) => sum + v, 0);
+  if (totalKm <= 0) return null;
+
+  const totalMinor = toMinorUnits(totalCost);
+  const exact = kms.map((km) => (totalMinor * km) / totalKm);
+  const floored = exact.map((v) => Math.floor(v));
+  let leftover = totalMinor - floored.reduce((sum, v) => sum + v, 0);
+  const order = exact
+    .map((v, index) => ({ index, fraction: v - Math.floor(v) }))
+    .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+  for (const { index } of order) {
+    if (leftover <= 0) break;
+    floored[index] = (floored[index] ?? 0) + 1;
+    leftover -= 1;
+  }
+  return floored.map(fromMinorUnits);
+}
+
 export function cleanTripName(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim().replace(/\s+/g, " ").slice(0, 80);
