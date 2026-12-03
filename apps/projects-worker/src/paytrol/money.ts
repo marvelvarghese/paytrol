@@ -93,3 +93,101 @@ export function cleanTripDate(value: unknown): string | null {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
   return trimmed;
 }
+
+export interface PaytrolBalanceTripInput {
+  creatorSub: string;
+  creatorName: string;
+  participants: Array<{
+    sub: string;
+    displayName: string;
+    shareAmount: number;
+  }>;
+}
+
+export interface ComputedGroupBalance {
+  members: Array<{
+    userId: string;
+    displayName: string;
+    balances: Array<{ currency: string; amountCents: number }>;
+  }>;
+  transfers: Array<{
+    fromUserId: string;
+    fromName: string;
+    toUserId: string;
+    toName: string;
+    currency: string;
+    amountCents: number;
+  }>;
+}
+
+/**
+ * Computes net fuel balances and simplified settlement transfers strictly from
+ * Paytrol trips (ignoring any unrelated expenses in SplitEco).
+ */
+export function computePaytrolGroupBalances(
+  trips: PaytrolBalanceTripInput[],
+  currency = "INR",
+): ComputedGroupBalance {
+  const netByUser = new Map<string, number>();
+  const nameByUser = new Map<string, string>();
+
+  for (const trip of trips) {
+    if (!trip.creatorSub) continue;
+    if (trip.creatorName) nameByUser.set(trip.creatorSub, trip.creatorName);
+
+    for (const p of trip.participants) {
+      if (!p.sub) continue;
+      if (p.displayName && !nameByUser.has(p.sub)) {
+        nameByUser.set(p.sub, p.displayName);
+      }
+      const shareMinor = toMinorUnits(p.shareAmount);
+      if (shareMinor <= 0 || p.sub === trip.creatorSub) continue;
+      // Participant owes creator
+      netByUser.set(trip.creatorSub, (netByUser.get(trip.creatorSub) ?? 0) + shareMinor);
+      netByUser.set(p.sub, (netByUser.get(p.sub) ?? 0) - shareMinor);
+    }
+  }
+
+  const members = [...netByUser.entries()]
+    .map(([userId, amountCents]) => ({
+      userId,
+      displayName: nameByUser.get(userId) ?? "Rider",
+      balances: [{ currency, amountCents }],
+    }))
+    .sort((a, b) => (b.balances[0]?.amountCents ?? 0) - (a.balances[0]?.amountCents ?? 0));
+
+  const debtors = [...netByUser.entries()]
+    .filter(([, amt]) => amt < 0)
+    .map(([userId, amt]) => ({ userId, remaining: -amt }))
+    .sort((a, b) => b.remaining - a.remaining);
+
+  const creditors = [...netByUser.entries()]
+    .filter(([, amt]) => amt > 0)
+    .map(([userId, amt]) => ({ userId, remaining: amt }))
+    .sort((a, b) => b.remaining - a.remaining);
+
+  const transfers: ComputedGroupBalance["transfers"] = [];
+  let di = 0;
+  let ci = 0;
+  while (di < debtors.length && ci < creditors.length) {
+    const d = debtors[di]!;
+    const c = creditors[ci]!;
+    const pay = Math.min(d.remaining, c.remaining);
+    if (pay > 0) {
+      transfers.push({
+        fromUserId: d.userId,
+        fromName: nameByUser.get(d.userId) ?? "Rider",
+        toUserId: c.userId,
+        toName: nameByUser.get(c.userId) ?? "Rider",
+        currency,
+        amountCents: pay,
+      });
+    }
+    d.remaining -= pay;
+    c.remaining -= pay;
+    if (d.remaining <= 0) di += 1;
+    if (c.remaining <= 0) ci += 1;
+  }
+
+  return { members, transfers };
+}

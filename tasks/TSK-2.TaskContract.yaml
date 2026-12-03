@@ -1,0 +1,16 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-2
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: 6 recent people + search, Paytrol-only balances, and collapsible imported SplitEco groups
+  components:
+    - projects-worker
+    - web-console-next
+  acceptance:
+    - TripSheet shows at most 6 recent people chips by default with search across all people
+    - GET /v1/paytrol/balances computes balances strictly from Paytrol fuel trips (not SplitEco balances)
+    - Groups tab shows only imported/tracked SplitEco groups, collapsed by default and expandable, with an Import from SplitEco picker
+    - Unit tests, typecheck, and Next.js build pass cleanly

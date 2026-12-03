@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Users, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Gauge, History, Plus, Search, Users, X } from "lucide-react";
 import type {
   PaytrolExtractionResult,
   PaytrolGroup,
@@ -19,7 +19,10 @@ interface TripSheetProps {
   open: boolean;
   onClose: () => void;
   profile: PaytrolProfile | null;
+  /** Paytrol-tracked (imported) SplitEco groups used for group dropdown & smallest-group auto-match. */
   groups: PaytrolGroup[];
+  /** Optional full list of SplitEco groups so people search can find anyone across SplitEco. */
+  allGroups?: PaytrolGroup[];
   trips?: PaytrolTrip[];
   onGroupsChanged: () => void;
   onSaved: (trip: PaytrolTrip) => void;
@@ -75,6 +78,7 @@ export function TripSheet({
   onClose,
   profile,
   groups,
+  allGroups,
   trips = [],
   onGroupsChanged,
   onSaved,
@@ -129,7 +133,8 @@ export function TripSheet({
       }
     }
 
-    for (const g of groups) {
+    const groupSources = allGroups && allGroups.length > 0 ? [...groups, ...allGroups] : groups;
+    for (const g of groupSources) {
       for (const m of g.members) {
         const existing = map.get(m.userId);
         if (existing) {
@@ -160,7 +165,7 @@ export function TripSheet({
     return [...map.values()].sort(
       (a, b) => a.recentOrder - b.recentOrder || a.displayName.localeCompare(b.displayName),
     );
-  }, [trips, groups, mySub, profile?.displayName]);
+  }, [trips, groups, allGroups, mySub, profile?.displayName]);
 
   const peopleBySub = React.useMemo(() => {
     const m = new Map<string, PersonOption>();
@@ -480,11 +485,17 @@ export function TripSheet({
     }
   };
 
-  const filteredOtherPeople = peopleSearch.trim()
-    ? otherPeople.filter((p) =>
-        `${p.displayName} ${p.email ?? ""}`.toLowerCase().includes(peopleSearch.trim().toLowerCase()),
-      )
-    : otherPeople;
+  const MAX_RECENT_PEOPLE = 6;
+  const searchQuery = peopleSearch.trim().toLowerCase();
+  const visiblePeople = searchQuery
+    ? otherPeople.filter((p) => `${p.displayName} ${p.email ?? ""}`.toLowerCase().includes(searchQuery))
+    : (() => {
+        const topSix = otherPeople.slice(0, MAX_RECENT_PEOPLE);
+        const topSet = new Set(topSix.map((p) => p.sub));
+        const extraSelected = otherPeople.filter((p) => !topSet.has(p.sub) && selectedSubs.includes(p.sub));
+        return [...topSix, ...extraSelected];
+      })();
+  const hiddenCount = !searchQuery ? Math.max(0, otherPeople.length - visiblePeople.length) : 0;
 
   const isMeSelected = mySub ? selectedSubs.includes(mySub) : false;
 
@@ -704,41 +715,57 @@ export function TripSheet({
               </div>
             </div>
 
-            {otherPeople.length > 6 && (
-              <input
-                type="search"
-                value={peopleSearch}
-                onChange={(e) => setPeopleSearch(e.target.value)}
-                placeholder="Search recent people…"
-                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 outline-none focus:border-[#166534] focus:bg-white"
-              />
+            {otherPeople.length > 0 && (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="search"
+                  value={peopleSearch}
+                  onChange={(e) => setPeopleSearch(e.target.value)}
+                  placeholder={
+                    otherPeople.length > MAX_RECENT_PEOPLE
+                      ? `Search all ${otherPeople.length} people…`
+                      : "Search people…"
+                  }
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-[#166534] focus:bg-white"
+                />
+              </div>
             )}
 
-            {filteredOtherPeople.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {filteredOtherPeople.map((person) => {
-                  const checked = selectedSubs.includes(person.sub);
-                  return (
-                    <button
-                      key={person.sub}
-                      type="button"
-                      onClick={() => toggleSub(person.sub)}
-                      aria-pressed={checked}
-                      className={`inline-flex h-8 items-center gap-1.5 rounded-full border pl-1.5 pr-3 text-xs font-medium transition active:scale-[0.98] ${
-                        checked
-                          ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
-                      }`}
-                    >
-                      <Avatar name={person.displayName} seed={person.sub} size="xs" highlight={checked} />
-                      <span>{person.displayName}</span>
-                    </button>
-                  );
-                })}
+            {visiblePeople.length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {visiblePeople.map((person) => {
+                    const checked = selectedSubs.includes(person.sub);
+                    return (
+                      <button
+                        key={person.sub}
+                        type="button"
+                        onClick={() => toggleSub(person.sub)}
+                        aria-pressed={checked}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border pl-1.5 pr-3 text-xs font-medium transition active:scale-[0.98] ${
+                          checked
+                            ? "border-[#166534] bg-emerald-50 text-[#166534]"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        <Avatar name={person.displayName} seed={person.sub} size="xs" highlight={checked} />
+                        <span>{person.displayName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {hiddenCount > 0 && (
+                  <p className="text-[11px] text-slate-400">
+                    Showing 6 recent · search above to find {hiddenCount} more
+                  </p>
+                )}
               </div>
+            ) : searchQuery ? (
+              <p className="text-xs text-slate-500">No people match &ldquo;{peopleSearch.trim()}&rdquo;.</p>
             ) : (
               <p className="text-xs text-slate-500">
-                No recent riders yet. Add riders to a SplitEco group on the <strong>Groups</strong> tab or below.
+                No recent riders yet. Import a SplitEco group on the <strong>Groups</strong> tab to get started.
               </p>
             )}
 
