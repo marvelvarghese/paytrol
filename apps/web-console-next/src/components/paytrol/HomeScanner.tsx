@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Camera, Image as ImageIcon, Pause, PencilLine, Sparkles } from "lucide-react";
+import { Camera, Image as ImageIcon, Pause, PencilLine, Sparkles, Zap, ZapOff } from "lucide-react";
 import type { PaytrolExtractionResult } from "@saas/contracts/paytrol";
 import { createPaytrolApi } from "@/lib/paytrol-api";
 import { useSession } from "@/lib/session";
@@ -15,6 +15,18 @@ import {
 const IDLE_MS = 60_000;
 const MAX_SCAN_DIM = 1024;
 const SCAN_JPEG_QUALITY = 0.82;
+
+// Live auto-detect tuning (fast, battery-friendly, quota-safe)
+const SAMPLE_W = 96;
+const SAMPLE_H = 72;
+const SAMPLE_INTERVAL_MS = 450;
+const STEADY_FRAMES_REQUIRED = 2; // ~0.9s held steady
+const MAX_MOTION_DIFF = 10; // mean luminance diff (0-255) for "steady"
+const MIN_SHARPNESS = 11; // mean gradient in center reticle (filters blank walls / blur)
+const AUTO_PROBE_COOLDOWN_MS = 4500;
+const MAX_AUTO_PROBES_PER_SESSION = 6;
+
+type AutoHint = "hold_steady" | "locked" | "probing" | "not_found" | "limit" | "manual";
 
 /** Resize & JPEG-compress large phone gallery photos (~5–12 MB -> ~100 KB) for fast Vision AI scans. */
 async function compressImageFile(file: File): Promise<File> {
@@ -44,6 +56,50 @@ async function compressImageFile(file: File): Promise<File> {
   }
 }
 
+/**
+ * Computes luminance array, mean brightness, and center-reticle sharpness
+ * from a tiny 96x72 RGBA buffer in <1ms.
+ */
+function analyzeSample(rgba: Uint8ClampedArray, w: number, h: number) {
+  const luma = new Uint8Array(w * h);
+  let brightnessSum = 0;
+  for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+    const y = (rgba[p]! * 77 + rgba[p + 1]! * 150 + rgba[p + 2]! * 29) >> 8;
+    luma[i] = y;
+    brightnessSum += y;
+  }
+  const meanBrightness = brightnessSum / luma.length;
+
+  // Measure horizontal + vertical edge gradient inside center 60% reticle
+  const x0 = Math.floor(w * 0.2);
+  const x1 = Math.floor(w * 0.8);
+  const y0 = Math.floor(h * 0.2);
+  const y1 = Math.floor(h * 0.8);
+  let gradSum = 0;
+  let gradCount = 0;
+  for (let y = y0; y < y1 - 1; y++) {
+    const row = y * w;
+    for (let x = x0; x < x1 - 1; x++) {
+      const idx = row + x;
+      const gx = Math.abs(luma[idx + 1]! - luma[idx]!);
+      const gy = Math.abs(luma[idx + w]! - luma[idx]!);
+      gradSum += gx + gy;
+      gradCount += 1;
+    }
+  }
+  const sharpness = gradCount > 0 ? gradSum / gradCount : 0;
+  return { luma, meanBrightness, sharpness };
+}
+
+function meanFrameDiff(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length || a.length === 0) return 255;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff += Math.abs(a[i]! - b[i]!);
+  }
+  return diff / a.length;
+}
+
 interface HomeScannerProps {
   paused?: boolean;
   onExtracted: (result: PaytrolExtractionResult, localPreviewUrl: string | null) => void;
@@ -59,11 +115,28 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
   const idleTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const startingRef = React.useRef(false);
 
+  // Refs for live auto-detect loop
+  const sampleCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const prevLumaRef = React.useRef<Uint8Array | null>(null);
+  const steadyCountRef = React.useRef(0);
+  const autoProbingRef = React.useRef(false);
+  const lastProbeAtRef = React.useRef(0);
+  const probeCountRef = React.useRef(0);
+  const readingRef = React.useRef(false);
+
   const [cameraActive, setCameraActive] = React.useState(false);
   const [starting, setStarting] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [reading, setReading] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
+
+  const [autoDetect, setAutoDetect] = React.useState(true);
+  const [autoHint, setAutoHint] = React.useState<AutoHint>("hold_steady");
+  const [autoProbing, setAutoProbing] = React.useState(false);
+
+  React.useEffect(() => {
+    readingRef.current = reading;
+  }, [reading]);
 
   const clearIdleTimer = React.useCallback(() => {
     if (idleTimerRef.current) {
@@ -72,10 +145,20 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     }
   }, []);
 
+  const resetAutoState = React.useCallback(() => {
+    prevLumaRef.current = null;
+    steadyCountRef.current = 0;
+    autoProbingRef.current = false;
+    probeCountRef.current = 0;
+    setAutoProbing(false);
+    setAutoHint("hold_steady");
+  }, []);
+
   const stopCamera = React.useCallback(() => {
     clearIdleTimer();
     startingRef.current = false;
     setStarting(false);
+    resetAutoState();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -85,7 +168,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     }
     setCameraActive(false);
     setCameraState("idle");
-  }, [clearIdleTimer]);
+  }, [clearIdleTimer, resetAutoState]);
 
   const startCamera = React.useCallback(async () => {
     if (startingRef.current || streamRef.current) return;
@@ -97,6 +180,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     setStarting(true);
     setCameraError(null);
     setStatusMessage(null);
+    resetAutoState();
 
     try {
       let stream: MediaStream;
@@ -135,7 +219,24 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
       startingRef.current = false;
       setStarting(false);
     }
-  }, [clearIdleTimer, stopCamera]);
+  }, [clearIdleTimer, resetAutoState, stopCamera]);
+
+  const snapshotVideoToFile = React.useCallback(async (): Promise<File | null> => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) return null;
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 960;
+    const scale = Math.min(1, MAX_SCAN_DIM / Math.max(vw, vh));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(vw * scale);
+    canvas.height = Math.round(vh * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", SCAN_JPEG_QUALITY));
+    if (!blob) return null;
+    return new File([blob], "dashboard-capture.jpg", { type: "image/jpeg" });
+  }, []);
 
   const processFile = React.useCallback(
     async (file: File) => {
@@ -174,22 +275,124 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
   );
 
   const captureFrame = React.useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || !cameraActive || reading) return;
-    const vw = video.videoWidth || 1280;
-    const vh = video.videoHeight || 960;
-    const scale = Math.min(1, MAX_SCAN_DIM / Math.max(vw, vh));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(vw * scale);
-    canvas.height = Math.round(vh * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", SCAN_JPEG_QUALITY));
-    if (!blob) return;
-    const file = new File([blob], "dashboard-capture.jpg", { type: "image/jpeg" });
+    if (!cameraActive || readingRef.current) return;
+    const file = await snapshotVideoToFile();
+    if (!file) return;
     await processFile(file);
-  }, [cameraActive, reading, processFile]);
+  }, [cameraActive, snapshotVideoToFile, processFile]);
+
+  // Silent live auto-detect probe: only opens TripSheet when a real dashboard reading is found
+  const runAutoProbe = React.useCallback(async () => {
+    if (autoProbingRef.current || readingRef.current || !streamRef.current) return;
+    if (probeCountRef.current >= MAX_AUTO_PROBES_PER_SESSION) {
+      setAutoHint("limit");
+      return;
+    }
+    const file = await snapshotVideoToFile();
+    if (!file) return;
+
+    autoProbingRef.current = true;
+    probeCountRef.current += 1;
+    lastProbeAtRef.current = Date.now();
+    setAutoProbing(true);
+    setAutoHint("probing");
+
+    const previewUrl = URL.createObjectURL(file);
+    try {
+      const result = await api.extractDashboard(file);
+      // If the user closed/paused camera or triggered manual capture while probing, discard
+      if (!streamRef.current || readingRef.current) {
+        URL.revokeObjectURL(previewUrl);
+        return;
+      }
+      const hasReadings =
+        !result.manualFallback &&
+        (result.distanceKm > 0 ||
+          result.avgMileageKmpl > 0 ||
+          (result.detectedTrips && result.detectedTrips.length > 0));
+
+      if (hasReadings) {
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate(40);
+        }
+        stopCamera();
+        onExtracted(result, previewUrl);
+        return;
+      }
+
+      // No dashboard found yet — keep live viewfinder running without interrupting
+      URL.revokeObjectURL(previewUrl);
+      steadyCountRef.current = 0;
+      setAutoHint(probeCountRef.current >= MAX_AUTO_PROBES_PER_SESSION ? "limit" : "not_found");
+    } catch {
+      URL.revokeObjectURL(previewUrl);
+      steadyCountRef.current = 0;
+      setAutoHint("not_found");
+    } finally {
+      autoProbingRef.current = false;
+      setAutoProbing(false);
+    }
+  }, [api, onExtracted, snapshotVideoToFile, stopCamera]);
+
+  // Live stability & sharpness sampler loop when camera is active + autoDetect is ON
+  React.useEffect(() => {
+    if (!cameraActive || !autoDetect || paused) {
+      if (!autoDetect) setAutoHint("manual");
+      return;
+    }
+
+    if (!sampleCanvasRef.current) {
+      const c = document.createElement("canvas");
+      c.width = SAMPLE_W;
+      c.height = SAMPLE_H;
+      sampleCanvasRef.current = c;
+    }
+
+    const timer = setInterval(() => {
+      const video = videoRef.current;
+      const canvas = sampleCanvasRef.current;
+      if (!video || !canvas || video.readyState < 2 || autoProbingRef.current || readingRef.current) {
+        return;
+      }
+      if (probeCountRef.current >= MAX_AUTO_PROBES_PER_SESSION) {
+        setAutoHint("limit");
+        return;
+      }
+
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
+      const { data } = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
+      const { luma, meanBrightness, sharpness } = analyzeSample(data, SAMPLE_W, SAMPLE_H);
+
+      // Ignore covered lens / pitch-black or overexposed scenes
+      if (meanBrightness < 14 || meanBrightness > 246 || sharpness < MIN_SHARPNESS) {
+        prevLumaRef.current = luma;
+        steadyCountRef.current = 0;
+        setAutoHint("hold_steady");
+        return;
+      }
+
+      const prev = prevLumaRef.current;
+      prevLumaRef.current = luma;
+      if (!prev) return;
+
+      const diff = meanFrameDiff(luma, prev);
+      if (diff <= MAX_MOTION_DIFF) {
+        steadyCountRef.current += 1;
+        setAutoHint("locked");
+        const cooledDown = Date.now() - lastProbeAtRef.current >= AUTO_PROBE_COOLDOWN_MS;
+        if (steadyCountRef.current >= STEADY_FRAMES_REQUIRED && cooledDown) {
+          void runAutoProbe();
+        }
+      } else {
+        steadyCountRef.current = 0;
+        setAutoHint("hold_steady");
+      }
+    }, SAMPLE_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [cameraActive, autoDetect, paused, runAutoProbe]);
 
   // Auto-open camera by default on /home mount (and pause cleanly when TripSheet is open)
   React.useEffect(() => {
@@ -228,6 +431,20 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
     };
   }, [startCamera, captureFrame]);
 
+  const hudLabel = autoProbing
+    ? "Detecting dashboard…"
+    : !autoDetect
+      ? "Manual · Align trip meter"
+      : autoHint === "locked"
+        ? "Steady · Locking onto meter…"
+        : autoHint === "not_found"
+          ? "Move closer to trip meter"
+          : autoHint === "limit"
+            ? "Tap Capture meter below"
+            : "Auto-scan · Hold steady over meter";
+
+  const reticleLocked = autoProbing || autoHint === "locked";
+
   return (
     <section className="space-y-3">
       <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[28px] bg-[#0a120e] shadow-xl shadow-slate-900/15 ring-1 ring-black/10">
@@ -252,7 +469,8 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
               {starting ? "Opening viewfinder…" : "Snap your instrument cluster"}
             </p>
             <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-white/65">
-              AI detects &ldquo;From start&rdquo;, Trip A/B, ODO &amp; average km/L automatically.
+              Point at your dashboard — live auto-detect reads &ldquo;From start&rdquo;, Trip A/B, ODO &amp; km/L
+              automatically.
             </p>
             {!starting && (
               <button
@@ -268,29 +486,86 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
         {cameraActive && (
           <>
-            {/* Precision 4-corner reticle HUD */}
-            <div className="pointer-events-none absolute inset-5">
-              <span className="absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-[3px] border-l-[3px] border-emerald-400/90" />
-              <span className="absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-[3px] border-r-[3px] border-emerald-400/90" />
-              <span className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-emerald-400/90" />
-              <span className="absolute bottom-0 right-0 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-emerald-400/90" />
+            {/* Precision 4-corner reticle HUD (pulses bright emerald when locked/detecting) */}
+            <div
+              className={`pointer-events-none absolute inset-5 transition-transform duration-300 ${
+                reticleLocked ? "scale-[0.97]" : "scale-100"
+              }`}
+            >
+              <span
+                className={`absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-[3px] border-l-[3px] transition-colors ${
+                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                }`}
+              />
+              <span
+                className={`absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-[3px] border-r-[3px] transition-colors ${
+                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                }`}
+              />
+              <span
+                className={`absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] transition-colors ${
+                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                }`}
+              />
+              <span
+                className={`absolute bottom-0 right-0 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] transition-colors ${
+                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                }`}
+              />
             </div>
 
-            {/* Top HUD bar */}
-            <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md ring-1 ring-white/10">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                Align trip meter &amp; km/L
+            {/* Top HUD bar: live auto-detect status + Auto toggle + Pause */}
+            <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+              <span className="inline-flex max-w-[66%] items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md ring-1 ring-white/10">
+                {autoProbing ? (
+                  <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[2px] border-emerald-300/35 border-t-emerald-300" />
+                ) : (
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      reticleLocked ? "bg-emerald-300 animate-ping" : "bg-emerald-400 animate-pulse"
+                    }`}
+                  />
+                )}
+                <span className="truncate">{hudLabel}</span>
               </span>
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="rounded-full bg-black/55 p-2 text-white/90 backdrop-blur-md ring-1 ring-white/10 transition active:scale-95 hover:bg-black/75"
-                aria-label="Pause camera"
-                title="Pause camera"
-              >
-                <Pause className="h-3.5 w-3.5" />
-              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoDetect((v) => {
+                      const next = !v;
+                      if (next) {
+                        probeCountRef.current = 0;
+                        steadyCountRef.current = 0;
+                        setAutoHint("hold_steady");
+                      } else {
+                        setAutoHint("manual");
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-pressed={autoDetect}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-md ring-1 transition active:scale-95 ${
+                    autoDetect
+                      ? "bg-emerald-500/85 text-white ring-emerald-300/40"
+                      : "bg-black/55 text-white/75 ring-white/15"
+                  }`}
+                  title={autoDetect ? "Disable live auto-detect" : "Enable live auto-detect"}
+                >
+                  {autoDetect ? <Zap className="h-3 w-3 fill-current" /> : <ZapOff className="h-3 w-3" />}
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="rounded-full bg-black/55 p-1.5 text-white/90 backdrop-blur-md ring-1 ring-white/10 transition active:scale-95 hover:bg-black/75"
+                  aria-label="Pause camera"
+                  title="Pause camera"
+                >
+                  <Pause className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* Direct on-viewfinder shutter button */}

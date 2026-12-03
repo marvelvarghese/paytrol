@@ -1,0 +1,15 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-7
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Live auto-detect dashboard scanner with on-device stability/sharpness gating and automatic TripSheet handoff
+  components:
+    - web-console-next
+  acceptance:
+    - Live camera automatically detects steady, sharp dashboard frames and probes Vision AI without manual shutter tap
+    - Valid detections vibrate subtly and auto-open TripSheet with photo and readings; non-dashboard frames keep scanning without interrupting
+    - Toggleable Auto ON/OFF pill in viewfinder HUD, rate-limited to protect quota, and manual Capture always works
+    - Typecheck and Next.js build pass cleanly
