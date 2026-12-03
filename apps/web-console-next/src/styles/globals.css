@@ -113,3 +113,114 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+/* ── Paytrol "sky" theme ─────────────────────────────────────────────
+   Misty sky backdrop, frosted glass cards, white sheets, black pills.
+   Accent and dark mode are set on <html> by the ThemeProvider:
+   data-pt-dark="1" and the --pt-p / --pt-onp custom properties. */
+:root {
+  --pt-p: #0e1116;
+  --pt-onp: #ffffff;
+  --pt-sky: linear-gradient(180deg, #a9c3d1 0%, #c9dae2 22%, #e3ebef 44%, #f1f4f5 64%, #f6f7f8 100%);
+  --pt-cloud: rgba(255, 255, 255, 0.75);
+  --pt-glass: rgba(255, 255, 255, 0.55);
+  --pt-glass-line: rgba(255, 255, 255, 0.8);
+  --pt-card: #ffffff;
+  --pt-ink: #0e1116;
+  --pt-mut: #5d6672;
+  --pt-line: #e9ecef;
+  --pt-soft: #f1f3f5;
+  --pt-shadow: rgba(40, 60, 80, 0.1);
+  --pt-pos: #15803d;
+  --pt-neg: #dc2626;
+  --pt-aur: 0.8;
+}
+html[data-pt-dark="1"] {
+  --pt-sky: linear-gradient(180deg, #101c2b 0%, #16243a 30%, #0f1621 60%, #0b1018 100%);
+  --pt-cloud: rgba(150, 180, 220, 0.1);
+  --pt-glass: rgba(255, 255, 255, 0.07);
+  --pt-glass-line: rgba(255, 255, 255, 0.12);
+  --pt-card: #141b25;
+  --pt-ink: #eef2f7;
+  --pt-mut: #97a3b2;
+  --pt-line: rgba(255, 255, 255, 0.08);
+  --pt-soft: #1d2633;
+  --pt-shadow: rgba(0, 0, 0, 0.35);
+  --pt-pos: #4ade80;
+  --pt-neg: #f87171;
+  --pt-aur: 0.45;
+}
+html[data-pt-dark="1"] body { background: #0b1018; }
+
+@layer components {
+  .pt-sky {
+    background:
+      radial-gradient(ellipse 55% 9% at 22% 7%, var(--pt-cloud), transparent 70%),
+      radial-gradient(ellipse 45% 8% at 82% 13%, var(--pt-cloud), transparent 70%),
+      radial-gradient(ellipse 70% 12% at 45% 24%, var(--pt-cloud), transparent 70%),
+      var(--pt-sky);
+    background-attachment: fixed;
+    color: var(--pt-ink);
+    font-family: var(--font-pt), "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+  .pt-glass {
+    position: relative;
+    overflow: hidden;
+    background: var(--pt-glass);
+    border: 1px solid var(--pt-glass-line);
+    border-radius: 26px;
+    box-shadow: 0 14px 34px var(--pt-shadow);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .pt-aur {
+    position: absolute;
+    width: 210px;
+    height: 210px;
+    border-radius: 9999px;
+    background: conic-gradient(from 140deg, #ffb3c7, #ffd6a5, #fbc2eb, #c5b3ff, #a8e6ff, #ffb3c7);
+    filter: blur(26px);
+    opacity: var(--pt-aur);
+    pointer-events: none;
+  }
+  .pt-sheet {
+    background: var(--pt-card);
+    border-radius: 30px;
+    box-shadow: 0 -4px 30px var(--pt-shadow);
+  }
+  .pt-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 42px;
+    padding: 0 17px;
+    border-radius: 9999px;
+    background: var(--pt-card);
+    color: var(--pt-ink);
+    font-weight: 500;
+    font-size: 15px;
+    white-space: nowrap;
+    box-shadow: 0 2px 10px var(--pt-shadow);
+    transition: transform 0.1s;
+  }
+  .pt-pill:active, .pt-rb:active { transform: scale(0.97); }
+  .pt-blk { background: var(--pt-p); color: var(--pt-onp); }
+  .pt-rb {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--pt-card);
+    color: var(--pt-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 10px var(--pt-shadow);
+  }
+  .pt-title { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; }
+  .pt-money { font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+}
+@layer utilities {
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+}

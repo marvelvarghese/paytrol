@@ -1,0 +1,15 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-8
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Sky redesign of the Paytrol console - misty sky, glass cards, white sheets, black pills; Friends tab with groups inside
+  components:
+    - web-console-next
+  acceptance:
+    - Home opens with the live camera box, vehicle switcher pills and recent trips in a white sheet
+    - Friends tab lists people with balances and guests, with a Groups section; group detail adds people and starts a trip
+    - Trips, Balances, Profile and Setup use the sky look; Profile has accent colours and dark mode
+    - Typecheck, lint and Next.js build pass cleanly

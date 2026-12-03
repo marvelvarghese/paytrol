@@ -50,32 +50,30 @@ export default function SetupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f6f1] px-5 py-10 flex items-center justify-center">
-      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-sm space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#dcfce7] text-[#166534]">
-            <Fuel className="h-6 w-6" />
-          </div>
+    <div className="pt-sky flex min-h-screen items-center justify-center px-[22px] py-10">
+      <div className="pt-glass w-full max-w-md space-y-6 p-6">
+        <span className="pt-aur -right-16 -bottom-24 h-[200px] w-[200px]" />
+        <div className="relative flex items-center gap-3">
+          <span className="pt-rb pt-blk shrink-0">
+            <Fuel className="h-5 w-5" strokeWidth={1.8} />
+          </span>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Vehicle &amp; fuel defaults</h1>
-            <p className="text-xs text-slate-500">Pre-fills every trip scan automatically.</p>
+            <h1 className="text-[24px] font-medium tracking-tight text-[var(--pt-ink)]">Vehicle &amp; fuel defaults</h1>
+            <p className="text-xs text-[var(--pt-mut)]">Pre-fills every trip scan automatically.</p>
           </div>
         </div>
 
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="relative space-y-4">
           <div>
-            <span className="text-xs font-semibold text-slate-700">Fuel type</span>
+            <span className="text-xs font-semibold text-[var(--pt-ink)]">Fuel type</span>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {FUEL_TYPES.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setFuelType(f.id)}
-                  className={`rounded-2xl border py-3 text-sm font-semibold transition ${
-                    fuelType === f.id
-                      ? "border-[#166534] bg-[#dcfce7] text-[#166534]"
-                      : "border-slate-200 bg-slate-50 text-slate-700"
-                  }`}
+                  aria-pressed={fuelType === f.id}
+                  className={fuelType === f.id ? "pt-pill pt-blk h-11 justify-center text-sm" : "pt-pill h-11 justify-center text-sm"}
                 >
                   {f.label}
                 </button>
@@ -85,11 +83,11 @@ export default function SetupPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Currency</span>
+              <span className="text-xs font-semibold text-[var(--pt-ink)]">Currency</span>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold"
+                className="mt-1.5 h-12 w-full rounded-full bg-[var(--pt-card)] px-4 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -99,7 +97,7 @@ export default function SetupPage() {
               </select>
             </label>
             <label className="block">
-              <span className="text-xs font-semibold text-slate-700">
+              <span className="text-xs font-semibold text-[var(--pt-ink)]">
                 {fuelType === "electric" ? `Rate (${currencySymbol(currency)}/kWh)` : `Fuel price (${currencySymbol(currency)}/L)`}
               </span>
               <input
@@ -109,17 +107,17 @@ export default function SetupPage() {
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold"
+                className="mt-1.5 h-12 w-full rounded-full bg-[var(--pt-card)] px-4 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
               />
             </label>
           </div>
 
-          {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+          {error && <p className="text-xs font-medium text-[var(--pt-neg)]">{error}</p>}
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-2xl bg-[#166534] py-3.5 text-sm font-bold text-white shadow-md active:scale-[0.99] disabled:opacity-60"
+            className="pt-pill pt-blk h-14 w-full justify-center text-base font-semibold disabled:opacity-60"
           >
             {saving ? "Saving…" : "Continue to scanner"}
           </button>

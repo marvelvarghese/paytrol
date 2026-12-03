@@ -34,6 +34,8 @@ interface TripSheetProps {
   extraction?: PaytrolExtractionResult | null;
   localPreviewUrl?: string | null;
   editingTrip?: PaytrolTrip | null;
+  /** Opens a new trip with every member of this group ticked. */
+  presetGroupId?: string | null;
 }
 
 interface PersonOption {
@@ -92,6 +94,7 @@ export function TripSheet({
   extraction,
   localPreviewUrl,
   editingTrip,
+  presetGroupId = null,
 }: TripSheetProps) {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
@@ -265,14 +268,19 @@ export function TripSheet({
     setCustomKm({});
     setGroupOverride("auto");
 
-    if (mySub) {
+    const preset = presetGroupId ? (allGroups ?? []).find((g) => g.id === presetGroupId) ?? null : null;
+    if (preset) {
+      setSelectedSubs(preset.members.map((m) => m.userId));
+      setGroupId(preset.id);
+      setGroupOverride("manual");
+    } else if (mySub) {
       setSelectedSubs([mySub]);
     } else if (groups[0]?.members[0]) {
       setSelectedSubs([groups[0].members[0].userId]);
     } else {
       setSelectedSubs([]);
     }
-  }, [open, editingTrip, extraction, profile, mySub, groups]);
+  }, [open, editingTrip, extraction, profile, mySub, groups, presetGroupId, allGroups]);
 
   // Smart smallest-group auto-selection whenever selectedSubs changes.
   React.useEffect(() => {
@@ -535,20 +543,20 @@ export function TripSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[93vh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-[#f4f6f1] shadow-2xl">
+      <div className="flex max-h-[93vh] w-full max-w-md flex-col overflow-hidden rounded-t-[30px] bg-transparent shadow-2xl">
         {/* Grab handle + Sticky Header */}
-        <div className="shrink-0 border-b border-slate-200/70 bg-white/90 px-4 pt-2.5 pb-3 backdrop-blur-md">
+        <div className="shrink-0 border-b border-[var(--pt-line)] bg-[var(--pt-card)] px-4 pt-2.5 pb-3 backdrop-blur-md">
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-300/80" />
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-extrabold tracking-tight text-slate-900">
+              <h2 className="text-base font-extrabold tracking-tight text-[var(--pt-ink)]">
                 {editingTrip ? "Edit trip" : "Verify & split fuel"}
               </h2>
-              <p className="text-[11px] font-medium text-slate-500">Synced directly to SplitEco</p>
+              <p className="text-[11px] font-medium text-[var(--pt-mut)]">Synced directly to SplitEco</p>
             </div>
             <div className="flex items-center gap-2">
               {totalCost > 0 && (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-[#166534] tabular-nums">
+                <span className="rounded-full bg-[var(--pt-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--pt-ink)] tabular-nums">
                   {formatMoney(totalCost, currency)}
                 </span>
               )}
@@ -556,7 +564,7 @@ export function TripSheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close sheet"
-                className="rounded-full bg-slate-100 p-1.5 text-slate-600 transition active:scale-95 hover:bg-slate-200"
+                className="rounded-full bg-[var(--pt-soft)] p-1.5 text-[var(--pt-mut)] transition active:scale-95 hover:bg-[var(--pt-soft)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -586,9 +594,9 @@ export function TripSheet({
 
           {/* Saved vehicles switcher (Petrol / Diesel / Electric) */}
           {!editingTrip && vehicles.length > 0 && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <Car className="h-3.5 w-3.5 text-[#166534]" />
+            <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pt-ink)]">
+                <Car className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
                 <span>Vehicle</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -611,8 +619,8 @@ export function TripSheet({
                         selected
                           ? isEv
                             ? "border-sky-600 bg-sky-50 text-sky-800"
-                            : "border-[#166534] bg-emerald-50 text-[#166534]"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                            : "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
+                          : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
                       }`}
                     >
                       {isEv && <Zap className="h-3 w-3" />}
@@ -635,9 +643,9 @@ export function TripSheet({
 
           {/* Detected dashboard readings switcher (From start / Trip A / ODO) */}
           {(detectedTrips.length > 0 || (odometerKm !== null && odometerKm > 0)) && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <Gauge className="h-3.5 w-3.5 text-[#166534]" />
+            <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pt-ink)]">
+                <Gauge className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
                 <span>Detected on dashboard</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -654,8 +662,8 @@ export function TripSheet({
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] tabular-nums ${
                         active
-                          ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                          ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
+                          : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
                       }`}
                     >
                       {active && <Check className="h-3.5 w-3.5" />}
@@ -674,8 +682,8 @@ export function TripSheet({
                     title="Current odometer reading"
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] tabular-nums ${
                       selectedReadingKey === "odo"
-                        ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                        : "border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300"
+                        ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
+                        : "border-transparent bg-[var(--pt-card)] text-[var(--pt-mut)]"
                     }`}
                   >
                     {selectedReadingKey === "odo" && <Check className="h-3.5 w-3.5" />}
@@ -688,9 +696,9 @@ export function TripSheet({
           )}
 
           {/* Readings */}
-          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+          <div className="grid grid-cols-3 gap-2 rounded-[22px] bg-[var(--pt-soft)] p-3.5">
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-500">Distance (km)</span>
+              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">Distance (km)</span>
               <input
                 type="number"
                 step="0.1"
@@ -702,11 +710,11 @@ export function TripSheet({
                   setSelectedReadingKey(null);
                 }}
                 placeholder="12.4"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-extrabold text-slate-900 tabular-nums outline-none focus:border-[#166534] focus:bg-white"
+                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-500">
+              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">
                 {activeFuelType === "electric" ? "Eff. (km/kWh)" : "Mileage (km/L)"}
               </span>
               <input
@@ -717,11 +725,11 @@ export function TripSheet({
                 value={avgMileageKmpl}
                 onChange={(e) => setAvgMileageKmpl(e.target.value)}
                 placeholder={activeFuelType === "electric" ? "7.5" : "14.5"}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-extrabold text-slate-900 tabular-nums outline-none focus:border-[#166534] focus:bg-white"
+                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-500">
+              <span className="text-[11px] font-semibold text-[var(--pt-mut)]">
                 Rate ({sym}/{activeFuelType === "electric" ? "kWh" : "L"})
               </span>
               <input
@@ -732,24 +740,24 @@ export function TripSheet({
                 value={fuelPrice}
                 onChange={(e) => setFuelPrice(e.target.value)}
                 placeholder={activeFuelType === "electric" ? "12" : "105"}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-extrabold text-slate-900 tabular-nums outline-none focus:border-[#166534] focus:bg-white"
+                className="mt-1 w-full rounded-[14px] border-0 bg-[var(--pt-soft)] px-3 py-2.5 text-xl font-semibold text-[var(--pt-ink)] tabular-nums outline-none focus:ring-2 focus:ring-[var(--pt-ink)]"
               />
             </label>
           </div>
 
           {/* Live formula hero card */}
-          <div className="flex items-center justify-between rounded-2xl bg-gradient-to-br from-[#14532d] via-[#166534] to-[#15803d] px-4 py-3.5 text-white shadow-md shadow-emerald-950/15">
+          <div className="flex items-end justify-between px-1 pt-1">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/90">
+              <p className="text-[13px] text-[var(--pt-mut)]">
                 {activeFuelType === "electric" ? "Total charge cost" : "Total fuel cost"}
               </p>
-              <p className="text-2xl font-extrabold tracking-tight tabular-nums">{formatMoney(totalCost, currency)}</p>
+              <p className="pt-money text-[38px] leading-tight">{formatMoney(totalCost, currency)}</p>
             </div>
-            <div className="text-right text-xs text-emerald-100 tabular-nums">
+            <div className="pb-1.5 text-right text-xs text-[var(--pt-mut)] tabular-nums">
               <p className="font-semibold">
                 {fuelUsedLiters.toFixed(3)} {activeFuelType === "electric" ? "kWh" : "L"} used
               </p>
-              <p className="text-emerald-200/90">
+              <p>
                 {selectedSubs.length > 0
                   ? splitMode === "equal"
                     ? `${formatMoney(totalCost / selectedSubs.length, currency)} / person`
@@ -760,17 +768,17 @@ export function TripSheet({
           </div>
 
           {/* Recent people & rider picker */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs space-y-3">
+          <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">Who rode with you?</span>
+              <span className="text-xs font-bold text-[var(--pt-ink)]">Who rode with you?</span>
               <div className="flex items-center gap-1.5">
                 {!editingTrip && lastTripSubs.length > 1 && (
                   <button
                     type="button"
                     onClick={applyLastTripCrew}
-                    className="inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 transition active:scale-95 hover:border-slate-300"
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--pt-line)] bg-[var(--pt-soft)] px-2.5 text-[11px] font-semibold text-[var(--pt-ink)] transition active:scale-95 hover:border-[var(--pt-line)]"
                   >
-                    <History className="h-3 w-3 text-[#166534]" /> Last crew
+                    <History className="h-3 w-3 text-[var(--pt-ink)]" /> Last crew
                   </button>
                 )}
                 {mySub && (
@@ -780,8 +788,8 @@ export function TripSheet({
                     aria-pressed={isMeSelected}
                     className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition active:scale-95 ${
                       isMeSelected
-                        ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                        : "border-slate-200 bg-slate-50 text-slate-600"
+                        ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
+                        : "border-[var(--pt-line)] bg-[var(--pt-soft)] text-[var(--pt-mut)]"
                     }`}
                   >
                     {isMeSelected && <Check className="h-3 w-3" />}
@@ -793,7 +801,7 @@ export function TripSheet({
 
             {otherPeople.length > 0 && (
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--pt-mut)]" />
                 <input
                   type="search"
                   value={peopleSearch}
@@ -803,7 +811,7 @@ export function TripSheet({
                       ? `Search all ${otherPeople.length} people…`
                       : "Search people…"
                   }
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-[#166534] focus:bg-white"
+                  className="h-9 w-full rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] pl-8 pr-3 text-xs text-[var(--pt-ink)] outline-none focus:border-[var(--pt-ink)] focus:bg-[var(--pt-card)]"
                 />
               </div>
             )}
@@ -819,17 +827,17 @@ export function TripSheet({
                         type="button"
                         onClick={() => toggleSub(person.sub)}
                         aria-pressed={checked}
-                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border pl-1.5 pr-3 text-xs font-medium transition active:scale-[0.98] ${
+                        className={`inline-flex h-10 items-center gap-2 rounded-full border pl-1 pr-3.5 text-sm font-medium transition active:scale-[0.98] ${
                           checked
-                            ? "border-[#166534] bg-emerald-50 text-[#166534]"
-                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300"
+                            ? "border-transparent bg-[var(--pt-p)] text-[var(--pt-onp)]"
+                            : "border-transparent bg-[var(--pt-card)] text-[var(--pt-ink)]"
                         }`}
                       >
                         <Avatar
                           name={person.displayName}
                           seed={person.sub}
                           src={person.avatarUrl}
-                          size="xs"
+                          size="sm"
                           highlight={checked}
                         />
                         <span>{person.displayName}</span>
@@ -838,24 +846,24 @@ export function TripSheet({
                   })}
                 </div>
                 {hiddenCount > 0 && (
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--pt-mut)]">
                     Showing 6 recent · search above to find {hiddenCount} more
                   </p>
                 )}
               </div>
             ) : searchQuery ? (
-              <p className="text-xs text-slate-500">No people match &ldquo;{peopleSearch.trim()}&rdquo;.</p>
+              <p className="text-xs text-[var(--pt-mut)]">No people match &ldquo;{peopleSearch.trim()}&rdquo;.</p>
             ) : (
-              <p className="text-xs text-slate-500">
-                No recent riders yet. Import a SplitEco group on the <strong>Groups</strong> tab to get started.
+              <p className="text-xs text-[var(--pt-mut)]">
+                No riders yet. Add friends on the <strong>Friends</strong> tab.
               </p>
             )}
 
             {/* Split mode selector: Equal | Custom km | Custom % */}
-            <div className="space-y-2 border-t border-slate-100 pt-2.5">
+            <div className="space-y-2 border-t border-[var(--pt-line)] pt-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800">Split mode</span>
-                <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs">
+                <span className="text-xs font-bold text-[var(--pt-ink)]">Split mode</span>
+                <div className="inline-flex rounded-xl bg-[var(--pt-soft)] p-0.5 text-xs">
                   {(
                     [
                       { id: "equal", label: "Equal" },
@@ -868,7 +876,7 @@ export function TripSheet({
                       type="button"
                       onClick={() => handleSelectSplitMode(m.id)}
                       className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                        splitMode === m.id ? "bg-white text-[#166534] shadow-xs" : "text-slate-500 hover:text-slate-700"
+                        splitMode === m.id ? "bg-[var(--pt-card)] text-[var(--pt-ink)] shadow-xs" : "text-[var(--pt-mut)] hover:text-[var(--pt-ink)]"
                       }`}
                     >
                       {m.label}
@@ -878,10 +886,10 @@ export function TripSheet({
               </div>
 
               {splitMode === "custom" && selectedSubs.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-1.5 text-[11px]">
+                <div className="flex items-center justify-between rounded-xl bg-[var(--pt-soft)] px-3 py-1.5 text-[11px]">
                   <span
                     className={`font-bold tabular-nums ${
-                      Math.abs(pctTotal - 100) <= 0.01 ? "text-[#166534]" : "text-amber-700"
+                      Math.abs(pctTotal - 100) <= 0.01 ? "text-[var(--pt-ink)]" : "text-amber-700"
                     }`}
                   >
                     Total: {pctTotal.toFixed(1)}% {Math.abs(pctTotal - 100) <= 0.01 ? "✓" : "(needs 100%)"}
@@ -889,7 +897,7 @@ export function TripSheet({
                   <button
                     type="button"
                     onClick={() => distributeEvenPct(selectedSubs)}
-                    className="font-semibold text-[#166534] hover:underline"
+                    className="font-semibold text-[var(--pt-ink)] hover:underline"
                   >
                     Split evenly
                   </button>
@@ -897,15 +905,15 @@ export function TripSheet({
               )}
 
               {splitMode === "distance" && selectedSubs.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-1.5 text-[11px]">
-                  <span className="font-semibold text-slate-600 tabular-nums">
-                    Combined: <strong className="text-slate-900">{kmTotal.toFixed(1)} km</strong>
+                <div className="flex items-center justify-between rounded-xl bg-[var(--pt-soft)] px-3 py-1.5 text-[11px]">
+                  <span className="font-semibold text-[var(--pt-mut)] tabular-nums">
+                    Combined: <strong className="text-[var(--pt-ink)]">{kmTotal.toFixed(1)} km</strong>
                   </span>
                   {distanceKm && (
                     <button
                       type="button"
                       onClick={() => matchAllToTripKm(selectedSubs)}
-                      className="font-semibold text-[#166534] hover:underline"
+                      className="font-semibold text-[var(--pt-ink)] hover:underline"
                     >
                       Match {distanceKm} km
                     </button>
@@ -925,14 +933,14 @@ export function TripSheet({
                   return (
                     <div
                       key={sub}
-                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[#166534]/25 bg-emerald-50/45 px-2.5 py-2"
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--pt-ink)]/25 bg-[var(--pt-soft)] px-2.5 py-2"
                     >
                       <Avatar name={name} seed={sub} src={person?.avatarUrl ?? null} size="sm" highlight={isMe} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {name} {isMe && <span className="text-xs font-medium text-[#166534]">(You)</span>}
+                        <p className="truncate text-sm font-semibold text-[var(--pt-ink)]">
+                          {name} {isMe && <span className="text-xs font-medium text-[var(--pt-ink)]">(You)</span>}
                         </p>
-                        <p className="text-xs font-extrabold text-[#166534] tabular-nums">
+                        <p className="text-xs font-extrabold text-[var(--pt-ink)] tabular-nums">
                           {formatMoney(share, currency)}
                         </p>
                       </div>
@@ -947,9 +955,9 @@ export function TripSheet({
                             onChange={(e) => setCustomKm((prev) => ({ ...prev, [sub]: e.target.value }))}
                             placeholder={distanceKm || "km"}
                             aria-label={`Distance in km for ${name}`}
-                            className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right text-xs font-bold text-slate-900 tabular-nums outline-none focus:border-[#166534]"
+                            className="w-20 rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2 py-1 text-right text-xs font-bold text-[var(--pt-ink)] tabular-nums outline-none focus:border-[var(--pt-ink)]"
                           />
-                          <span className="text-[11px] font-semibold text-slate-500">km</span>
+                          <span className="text-[11px] font-semibold text-[var(--pt-mut)]">km</span>
                         </div>
                       )}
 
@@ -964,9 +972,9 @@ export function TripSheet({
                             onChange={(e) => setCustomPct((prev) => ({ ...prev, [sub]: e.target.value }))}
                             placeholder="%"
                             aria-label={`Percentage for ${name}`}
-                            className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right text-xs font-bold text-slate-900 tabular-nums outline-none focus:border-[#166534]"
+                            className="w-16 rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2 py-1 text-right text-xs font-bold text-[var(--pt-ink)] tabular-nums outline-none focus:border-[var(--pt-ink)]"
                           />
-                          <span className="text-[11px] font-semibold text-slate-500">%</span>
+                          <span className="text-[11px] font-semibold text-[var(--pt-mut)]">%</span>
                         </div>
                       )}
 
@@ -974,7 +982,7 @@ export function TripSheet({
                         type="button"
                         onClick={() => toggleSub(sub)}
                         aria-label={`Remove ${name}`}
-                        className="rounded-full p-1 text-slate-400 hover:bg-white hover:text-slate-700"
+                        className="rounded-full p-1 text-[var(--pt-mut)] hover:bg-[var(--pt-card)] hover:text-[var(--pt-ink)]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -986,13 +994,13 @@ export function TripSheet({
           </div>
 
           {/* Smart SplitEco group selector */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs space-y-2">
+          <div className="rounded-[22px] bg-[var(--pt-soft)] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <Users className="h-3.5 w-3.5 text-[#166534]" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--pt-ink)]">
+                <Users className="h-3.5 w-3.5 text-[var(--pt-ink)]" />
                 <span>SplitEco group</span>
                 {activeGroup && groupOverride === "auto" && (
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
+                  <span className="rounded-full bg-[var(--pt-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pt-ink)]">
                     Auto-matched
                   </span>
                 )}
@@ -1004,7 +1012,7 @@ export function TripSheet({
                     setGroupId(null);
                     setGroupOverride("none");
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition active:scale-95 hover:border-slate-300 hover:text-slate-900"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--pt-line)] bg-[var(--pt-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--pt-mut)] transition active:scale-95 hover:border-[var(--pt-line)] hover:text-[var(--pt-ink)]"
                 >
                   <X className="h-3 w-3" /> Split without group
                 </button>
@@ -1015,7 +1023,7 @@ export function TripSheet({
               value={groupId ?? ""}
               disabled={Boolean(editingTrip)}
               onChange={(e) => handleManualGroupChange(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-[#166534]"
+              className="w-full rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] px-3 py-2 text-sm font-semibold text-[var(--pt-ink)] outline-none focus:border-[var(--pt-ink)]"
             >
               <option value="">Direct split (no group)</option>
               {groups.map((g) => (
@@ -1026,7 +1034,7 @@ export function TripSheet({
             </select>
 
             {!activeGroup && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[var(--pt-mut)]">
                 Sent to SplitEco as a direct split between selected riders without a group.
               </p>
             )}
@@ -1037,38 +1045,38 @@ export function TripSheet({
                   <button
                     type="button"
                     onClick={() => setAddingRider(true)}
-                    className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-semibold text-[#166534]"
+                    className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-semibold text-[var(--pt-ink)]"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add new rider to {activeGroup.name}
                   </button>
                 ) : (
-                  <div className="mt-1.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="mt-1.5 space-y-2 rounded-xl border border-[var(--pt-line)] bg-[var(--pt-soft)] p-2.5">
                     <input
                       type="text"
                       value={newRiderName}
                       onChange={(e) => setNewRiderName(e.target.value)}
                       placeholder="Rider name"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2.5 py-1.5 text-xs"
                     />
                     <input
                       type="email"
                       value={newRiderEmail}
                       onChange={(e) => setNewRiderEmail(e.target.value)}
                       placeholder="Email (optional — links SplitEco account)"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full rounded-lg border border-[var(--pt-line)] bg-[var(--pt-card)] px-2.5 py-1.5 text-xs"
                     />
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => void handleAddRider()}
-                        className="rounded-lg bg-[#166534] px-3 py-1.5 text-xs font-semibold text-white"
+                        className="rounded-lg bg-[var(--pt-p)] px-3 py-1.5 text-xs font-semibold text-[var(--pt-onp)]"
                       >
                         Add to SplitEco
                       </button>
                       <button
                         type="button"
                         onClick={() => setAddingRider(false)}
-                        className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-600"
+                        className="rounded-lg bg-[var(--pt-card)] px-3 py-1.5 text-xs font-medium text-[var(--pt-mut)]"
                       >
                         Cancel
                       </button>
@@ -1090,20 +1098,25 @@ export function TripSheet({
         </form>
 
         {/* Sticky thumb-zone CTA bar */}
-        <div className="shrink-0 border-t border-slate-200/80 bg-white/95 px-4 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))] backdrop-blur-md">
+        <div className="shrink-0 bg-[var(--pt-card)] px-[22px] pt-2 pb-[calc(0.85rem+env(safe-area-inset-bottom))]">
+          {!editingTrip && (
+            <p className="pb-2 text-center text-xs text-[var(--pt-mut)]">
+              {activeGroup ? `In ${activeGroup.name}` : "Direct split"}
+            </p>
+          )}
           <button
             type="submit"
             form={formId}
             disabled={saving || selectedSubs.length === 0}
-            className="w-full rounded-2xl bg-[#166534] py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 transition active:scale-[0.99] hover:bg-[#15803d] disabled:opacity-50 tabular-nums"
+            className="h-14 w-full rounded-full bg-[var(--pt-p)] text-base font-semibold text-[var(--pt-onp)] shadow-[0_8px_20px_var(--pt-shadow)] transition active:scale-[0.99] disabled:opacity-50 tabular-nums"
           >
             {saving
               ? "Saving to SplitEco…"
               : editingTrip
                 ? `Update trip · ${formatMoney(totalCost, currency)}`
-                : activeGroup
-                  ? `Split in ${activeGroup.name} · ${formatMoney(totalCost, currency)}`
-                  : `Direct split · ${formatMoney(totalCost, currency)}`}
+                : splitMode === "equal" && selectedSubs.length > 1
+                  ? `Save trip · ${formatMoney(totalCost / selectedSubs.length, currency)} each`
+                  : `Save trip · ${formatMoney(totalCost, currency)}`}
           </button>
         </div>
       </div>

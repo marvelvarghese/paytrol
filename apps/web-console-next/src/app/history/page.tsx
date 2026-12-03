@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, Edit2, Image as ImageIcon, Search, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Image as ImageIcon, Pencil, Search, Trash2 } from "lucide-react";
 import type { PaytrolGroup, PaytrolProfile, PaytrolTrip, PaytrolVehicle } from "@saas/contracts/paytrol";
 import { AuthPhoto } from "@/components/paytrol/AuthPhoto";
 import { Avatar } from "@/components/paytrol/Avatar";
@@ -133,174 +133,189 @@ export default function HistoryPage() {
     return { count: filtered.length, cost, km };
   }, [filtered]);
 
+  const week = React.useMemo(() => {
+    const now = new Date();
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      return { key, label: d.toLocaleDateString("en-IN", { weekday: "narrow" }), cost: 0 };
+    });
+    const byKey = new Map(days.map((d) => [d.key, d]));
+    for (const t of trips) {
+      const raw = t.tripDate || t.createdAt;
+      let key = raw.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        const d = new Date(raw);
+        if (Number.isFinite(d.getTime())) {
+          key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        }
+      }
+      const day = byKey.get(key);
+      if (day) day.cost += t.totalCost;
+    }
+    const total = days.reduce((a, d) => a + d.cost, 0);
+    const max = Math.max(1, ...days.map((d) => d.cost));
+    return { days, total, max };
+  }, [trips]);
+
   return (
     <MobileShell>
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
-      <div className="space-y-4">
-        <header className="pt-1">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Trips</h1>
-          <p className="text-xs text-slate-500">Fuel splits synced with SplitEco</p>
-        </header>
+      <header className="flex items-center justify-between pt-2">
+        <h1 className="pt-title">Trips</h1>
+      </header>
 
+      <section className="pt-glass mt-5 p-5">
+        <span className="pt-aur -right-16 -bottom-24 h-[180px] w-[180px]" />
+        <p className="relative text-[15px] text-[var(--pt-mut)]">Fuel spent this week</p>
+        <p className="pt-money relative text-[38px] leading-tight">{formatMoney(week.total, currency)}</p>
+        <div className="relative mt-4 flex h-20 items-end justify-between gap-2" aria-hidden="true">
+          {week.days.map((d, i) => (
+            <div key={d.key} className="flex flex-1 flex-col items-center gap-1.5">
+              <div
+                className="w-1.5 rounded-full bg-[var(--pt-ink)]"
+                style={{
+                  height: `${Math.max(6, (d.cost / week.max) * 56)}px`,
+                  opacity: i === 6 ? 1 : d.cost > 0 ? 0.45 : 0.15,
+                }}
+              />
+              <span className={`text-[11px] ${i === 6 ? "font-semibold text-[var(--pt-ink)]" : "text-[var(--pt-mut)]"}`}>{d.label}</span>
+            </div>
+          ))}
+        </div>
         {!loading && trips.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-xs">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Trips</p>
-              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">{summary.count}</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-xs">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Distance</p>
-              <p className="mt-0.5 text-base font-extrabold text-slate-900 tabular-nums">{summary.km.toFixed(1)} km</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-xs">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total</p>
-              <p className="mt-0.5 text-base font-extrabold text-[#166534] tabular-nums">
-                {formatMoney(summary.cost, currency)}
-              </p>
-            </div>
+          <p className="relative mt-3 text-[13px] text-[var(--pt-mut)] tabular-nums">
+            {summary.count} trips · {summary.km.toFixed(1)} km · {formatMoney(summary.cost, currency)} in all
+          </p>
+        )}
+      </section>
+
+      <div className="mt-4 space-y-2">
+        <label className="flex h-11 items-center gap-2 rounded-full bg-[var(--pt-card)] px-4 shadow-[0_2px_10px_var(--pt-shadow)]">
+          <Search className="h-4 w-4 text-[var(--pt-mut)]" />
+          <span className="sr-only">Search trips</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search trips, groups, riders"
+            className="flex-1 bg-transparent text-[15px] text-[var(--pt-ink)] outline-none"
+          />
+        </label>
+
+        {filterLabels.length > 2 && (
+          <div className="-mx-[22px] flex gap-2 overflow-x-auto px-[22px] scrollbar-none">
+            {filterLabels.map((item) => {
+              const active = groupFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setGroupFilter(item.id)}
+                  className={active ? "pt-pill pt-blk h-9 shrink-0 px-3.5 text-[13px]" : "pt-pill h-9 shrink-0 px-3.5 text-[13px]"}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
         )}
+      </div>
 
-        <div className="space-y-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search trips, groups, or riders…"
-              className="w-full rounded-2xl border border-slate-200/90 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 shadow-xs outline-none focus:border-[#166534]"
-            />
-          </div>
-
-          {filterLabels.length > 2 && (
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {filterLabels.map((item) => {
-                const active = groupFilter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setGroupFilter(item.id)}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      active
-                        ? "border-[#166534] bg-[#166534] text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {error && <p className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">{error}</p>}
+      <section className="pt-sheet -mx-[22px] mt-4 min-h-[40vh] px-[22px] pb-6 pt-2">
+        <div className="mx-auto h-1 w-[38px] rounded-full bg-[var(--pt-line)]" />
+        <h2 className="pt-3 pb-1 text-center text-lg font-medium">All trips</h2>
+        {error && <p className="py-2 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
 
         {loading ? (
-          <div className="space-y-3 animate-pulse">
-            <div className="h-32 rounded-2xl bg-white" />
-            <div className="h-32 rounded-2xl bg-white" />
+          <div className="space-y-3 py-2 animate-pulse">
+            <div className="h-16 rounded-[18px] bg-[var(--pt-soft)]" />
+            <div className="h-16 rounded-[18px] bg-[var(--pt-soft)]" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xs">
-            <p className="text-sm font-bold text-slate-800">No trips found</p>
-            <p className="mt-1 text-xs text-slate-500">Tap Scan below to capture your next trip meter.</p>
-          </div>
+          <p className="py-8 text-center text-sm text-[var(--pt-mut)]">No trips found</p>
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-[var(--pt-line)]">
             {filtered.map((trip) => (
-              <article
-                key={trip.id}
-                className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="truncate text-base font-bold text-slate-900">
-                        {trip.name || `${trip.distanceKm} km drive`}
-                      </h2>
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
-                        {trip.splitecoGroupName}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                      {formatRelativeDate(trip.tripDate, trip.createdAt)} · {trip.distanceKm} km ÷ {trip.avgMileageKmpl}{" "}
-                      km/L = {trip.fuelUsedLiters} L × {formatMoney(trip.fuelPricePerLiter, currency)}/L
+              <article key={trip.id} className="space-y-2.5 py-3.5">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-base font-semibold text-[var(--pt-ink)]">
+                      {trip.name || `${trip.distanceKm} km drive`}
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-[var(--pt-mut)] tabular-nums">
+                      {formatRelativeDate(trip.tripDate, trip.createdAt)} · {trip.splitecoGroupName} · {trip.distanceKm} km ÷{" "}
+                      {trip.avgMileageKmpl} km/L × {formatMoney(trip.fuelPricePerLiter, currency)}/L
                     </p>
                   </div>
-                  <p className="shrink-0 text-base font-extrabold text-[#166534] tabular-nums">
+                  <p className="shrink-0 text-base font-semibold text-[var(--pt-ink)] tabular-nums">
                     {formatMoney(trip.totalCost, currency)}
                   </p>
                 </div>
 
-                {trip.photoUrl && (
-                  <div>
-                    {expandedPhoto === trip.id ? (
-                      <div className="overflow-hidden rounded-xl bg-black">
-                        <AuthPhoto src={trip.photoUrl} alt="Dashboard proof" className="max-h-64 w-full object-contain" />
-                      </div>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => setExpandedPhoto(expandedPhoto === trip.id ? null : trip.id)}
-                      className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#166534]"
-                    >
-                      <ImageIcon className="h-3.5 w-3.5" />
-                      {expandedPhoto === trip.id ? "Hide photo proof" : "View dashboard photo"}
-                    </button>
+                {trip.photoUrl && expandedPhoto === trip.id && (
+                  <div className="overflow-hidden rounded-[18px] bg-black">
+                    <AuthPhoto src={trip.photoUrl} alt="Dashboard proof" className="max-h-64 w-full object-contain" />
                   </div>
                 )}
 
-                <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+                <div className="flex flex-wrap gap-1.5">
                   {trip.participants.map((p) => (
-                    <div key={p.sub} className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Avatar name={p.displayName} seed={p.sub} size="xs" />
-                        <span className="truncate font-medium text-slate-700">
-                          {p.displayName}
-                          {p.customPercentage !== null && p.customPercentage !== undefined
-                            ? ` (${p.customPercentage}%)`
-                            : p.customKm !== null && p.customKm !== undefined
-                              ? ` (${p.customKm} km)`
-                              : ""}
-                        </span>
-                      </div>
-                      <span className="font-bold text-slate-900 tabular-nums">
-                        {formatMoney(p.shareAmount, currency)}
+                    <span key={p.sub} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pt-soft)] py-1 pl-1 pr-2.5 text-xs">
+                      <Avatar name={p.displayName} seed={p.sub} size="xs" />
+                      <span className="max-w-[90px] truncate font-medium text-[var(--pt-ink)]">
+                        {p.displayName}
+                        {p.customPercentage !== null && p.customPercentage !== undefined
+                          ? ` (${p.customPercentage}%)`
+                          : p.customKm !== null && p.customKm !== undefined
+                            ? ` (${p.customKm} km)`
+                            : ""}
                       </span>
-                    </div>
+                      <span className="font-semibold tabular-nums text-[var(--pt-ink)]">{formatMoney(p.shareAmount, currency)}</span>
+                    </span>
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-2.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--pt-mut)]">
                     {trip.changedInSpliteco ? (
                       <>
                         <AlertCircle className="h-3.5 w-3.5 text-amber-500" /> Changed in SplitEco
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#166534]" /> Synced to SplitEco
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Synced
                       </>
                     )}
                   </span>
                   <div className="flex items-center gap-2">
+                    {trip.photoUrl && (
+                      <button
+                        type="button"
+                        aria-label={expandedPhoto === trip.id ? "Hide photo proof" : "View dashboard photo"}
+                        aria-pressed={expandedPhoto === trip.id}
+                        onClick={() => setExpandedPhoto(expandedPhoto === trip.id ? null : trip.id)}
+                        className="pt-rb h-9 w-9 bg-[var(--pt-soft)] shadow-none"
+                      >
+                        <ImageIcon className="h-4 w-4" strokeWidth={1.8} />
+                      </button>
+                    )}
                     <button
                       type="button"
+                      aria-label="Edit trip"
                       onClick={() => setEditing(trip)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition active:scale-95 hover:bg-slate-200"
+                      className="pt-rb h-9 w-9 bg-[var(--pt-soft)] shadow-none"
                     >
-                      <Edit2 className="h-3.5 w-3.5" /> Edit
+                      <Pencil className="h-4 w-4" strokeWidth={1.8} />
                     </button>
                     <button
                       type="button"
+                      aria-label="Delete trip"
                       onClick={() => void handleDelete(trip)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition active:scale-95 hover:bg-red-100"
+                      className="pt-rb h-9 w-9 bg-[var(--pt-soft)] text-[var(--pt-neg)] shadow-none"
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                      <Trash2 className="h-4 w-4" strokeWidth={1.8} />
                     </button>
                   </div>
                 </div>
@@ -308,7 +323,7 @@ export default function HistoryPage() {
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       <TripSheet
         open={Boolean(editing)}

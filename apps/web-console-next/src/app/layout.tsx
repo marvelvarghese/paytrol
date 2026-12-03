@@ -4,6 +4,8 @@ import { Providers } from "./providers";
 import { headers } from "next/headers";
 import { apiEdgeWorkersDevUrl, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
 import { InstallPrompt } from "@/components/paytrol/InstallPrompt";
+import { THEME_BOOT } from "@/lib/paytrol-theme";
+
 
 const SPLASH_SCREENS: [number, number, number][] = [
   [440, 956, 3], [402, 874, 3], [420, 912, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3],
@@ -39,7 +41,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#f4f6f1",
+  themeColor: "#a9c3d1",
 };
 
 export const dynamic = "force-dynamic";
@@ -50,10 +52,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Loaded at runtime, not via next/font, so the build never depends on fetching Google Fonts. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
         <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
         <link rel="dns-prefetch" href={apiOrigin} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
-      <body className="min-h-screen bg-[#f4f6f1] text-slate-900 antialiased">
+      <body className="min-h-screen bg-[#f6f7f8] text-slate-900 antialiased">
         <script
           dangerouslySetInnerHTML={{
             __html: "globalThis.__name=globalThis.__name||function(t){return t};",

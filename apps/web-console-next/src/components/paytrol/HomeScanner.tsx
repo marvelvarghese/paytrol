@@ -447,7 +447,8 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
   return (
     <section className="space-y-3">
-      <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[28px] bg-[#0a120e] shadow-xl shadow-slate-900/15 ring-1 ring-black/10">
+      <div className="pt-glass rounded-[30px] p-1.5">
+      <div className="relative h-[300px] w-full overflow-hidden rounded-[25px] bg-[#0b1015]">
         <video
           ref={videoRef}
           autoPlay
@@ -460,7 +461,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(22,101,52,0.32),_rgba(10,18,14,0.96)_72%)] px-6 text-center text-white">
             <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25">
               {starting ? (
-                <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-emerald-300/35 border-t-emerald-300" />
+                <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-[var(--pt-line)] border-t-emerald-300" />
               ) : (
                 <Camera className="h-7 w-7" />
               )}
@@ -476,7 +477,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
               <button
                 type="button"
                 onClick={() => void startCamera()}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#166534] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 ring-1 ring-white/15 transition active:scale-95 hover:bg-[#15803d]"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--pt-p)] px-5 py-2.5 text-sm font-semibold text-[var(--pt-onp)] shadow-lg shadow-black/10 ring-1 ring-white/15 transition active:scale-95 hover:opacity-90"
               >
                 <Camera className="h-4 w-4" /> Open camera
               </button>
@@ -494,22 +495,22 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
             >
               <span
                 className={`absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-[3px] border-l-[3px] transition-colors ${
-                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
                 }`}
               />
               <span
                 className={`absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-[3px] border-r-[3px] transition-colors ${
-                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
                 }`}
               />
               <span
                 className={`absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] transition-colors ${
-                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
                 }`}
               />
               <span
                 className={`absolute bottom-0 right-0 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] transition-colors ${
-                  reticleLocked ? "border-emerald-300" : "border-emerald-400/80"
+                  reticleLocked ? "border-[var(--pt-line)]" : "border-[var(--pt-line)]"
                 }`}
               />
             </div>
@@ -518,7 +519,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
             <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
               <span className="inline-flex max-w-[66%] items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md ring-1 ring-white/10">
                 {autoProbing ? (
-                  <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[2px] border-emerald-300/35 border-t-emerald-300" />
+                  <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[2px] border-[var(--pt-line)] border-t-emerald-300" />
                 ) : (
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -568,35 +569,53 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
               </div>
             </div>
 
-            {/* Direct on-viewfinder shutter button */}
-            {!reading && (
-              <div className="absolute bottom-3.5 inset-x-0 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => void captureFrame()}
-                  aria-label="Capture dashboard photo"
-                  className="group inline-flex items-center gap-2 rounded-full bg-white/95 pl-2.5 pr-4 py-1.5 text-xs font-bold text-slate-900 shadow-lg backdrop-blur-md transition active:scale-95 hover:bg-white"
-                >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#166534] text-white transition group-active:scale-90">
-                    <Camera className="h-3.5 w-3.5" />
-                  </span>
-                  Capture meter
-                </button>
-              </div>
-            )}
           </>
+        )}
+
+        {/* Bottom controls on the viewfinder: gallery · capture / type it in · manual */}
+        {!reading && (
+          <div className="absolute bottom-3.5 inset-x-3.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Choose a photo"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition active:scale-95"
+            >
+              <ImageIcon className="h-[19px] w-[19px]" />
+            </button>
+            {cameraActive ? (
+              <button
+                type="button"
+                onClick={() => void captureFrame()}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[#0e1116] shadow-lg transition active:scale-95"
+              >
+                <Camera className="h-4 w-4" /> Capture
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={onManualEntry}
+              aria-label="Type it in"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition active:scale-95"
+            >
+              <PencilLine className="h-[18px] w-[18px]" />
+            </button>
+          </div>
         )}
 
         {reading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 px-6 text-center text-white backdrop-blur-md">
             <div className="relative flex h-14 w-14 items-center justify-center">
-              <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-emerald-400/25 border-t-emerald-400" />
+              <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-[var(--pt-line)] border-t-emerald-400" />
               <Sparkles className="h-5 w-5 text-emerald-300" />
             </div>
             <p className="mt-3.5 text-sm font-bold tracking-tight">{statusMessage ?? "Reading dashboard…"}</p>
             <p className="mt-1 text-[11px] text-white/65">Extracting distance &amp; mileage with SplitEco AI</p>
           </div>
         )}
+      </div>
       </div>
 
       {cameraError && (
@@ -605,8 +624,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <input
+      <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
@@ -617,23 +635,6 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
             if (file) void processFile(file);
           }}
         />
-        <button
-          type="button"
-          disabled={reading}
-          onClick={() => fileInputRef.current?.click()}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-3 text-sm font-semibold text-slate-800 shadow-xs transition active:scale-[0.98] hover:border-slate-300 disabled:opacity-50"
-        >
-          <ImageIcon className="h-4 w-4 text-[#166534]" /> Choose photo
-        </button>
-        <button
-          type="button"
-          disabled={reading}
-          onClick={onManualEntry}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-3 text-sm font-semibold text-slate-800 shadow-xs transition active:scale-[0.98] hover:border-slate-300 disabled:opacity-50"
-        >
-          <PencilLine className="h-4 w-4 text-[#166534]" /> Enter manually
-        </button>
-      </div>
     </section>
   );
 }

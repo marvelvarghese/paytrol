@@ -58,14 +58,14 @@ export function Avatar({ name, seed, src, size = "sm", highlight = false, classN
         alt={name}
         onError={() => setImgErr(true)}
         className={`inline-block shrink-0 rounded-full object-cover border ${
-          highlight ? "border-[#166534] ring-1 ring-[#166534]" : "border-slate-200/80"
+          highlight ? "border-[var(--pt-ink)] ring-1 ring-[var(--pt-ink)]" : "border-[var(--pt-line)]"
         } ${SIZE_CLASSES[size]} ${className}`}
       />
     );
   }
 
   const palette = highlight
-    ? "bg-[#166534] text-white border-[#166534]"
+    ? "bg-[var(--pt-p)] text-[var(--pt-onp)] border-[var(--pt-ink)]"
     : PALETTES[hashString(seed || name || "rider") % PALETTES.length];
   return (
     <span
