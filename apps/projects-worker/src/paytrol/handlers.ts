@@ -24,11 +24,14 @@ import {
 } from "./money.js";
 import {
   createSpliteco,
+  getCachedSplitecoOrgSlug,
   type SplitecoError,
   type SplitecoFuelExpenseBody,
   type SplitecoGroup,
   type SplitecoSession,
 } from "./spliteco-client.js";
+
+let trackedGroupsTableEnsured = false;
 
 export interface PaytrolActor {
   userId: string;
@@ -290,18 +293,24 @@ export async function handlePaytrolRoute(
 
   // ── Profile ──────────────────────────────────────────────────
   if (pathname === "/v1/paytrol/profile") {
-    const sub = await spliteco.resolveSub();
     if (request.method === "GET") {
-      const row = await ensureProfile(db, actor, sub);
-      const home = sub ? await spliteco.home() : null;
+      let row = await ensureProfile(db, actor, null);
+      if (!row.spliteco_sub) {
+        const sub = await spliteco.resolveSub();
+        if (sub) row = await ensureProfile(db, actor, sub);
+      }
       return successResponse(
-        { profile: toProfileDto(row, env, home && home.ok ? home.value.slug : null) },
+        { profile: toProfileDto(row, env, getCachedSplitecoOrgSlug(actor.userId)) },
         requestId,
         200,
       );
     }
     if (request.method === "POST" || request.method === "PATCH") {
-      const row = await ensureProfile(db, actor, sub);
+      let row = await ensureProfile(db, actor, null);
+      if (!row.spliteco_sub) {
+        const sub = await spliteco.resolveSub();
+        if (sub) row = await ensureProfile(db, actor, sub);
+      }
       let body: Record<string, unknown>;
       try {
         body = (await request.json()) as Record<string, unknown>;
@@ -340,9 +349,8 @@ export async function handlePaytrolRoute(
         .prepare("SELECT * FROM paytrol_profiles WHERE user_id = ?")
         .bind(actor.userId)
         .first<Record<string, unknown>>();
-      const home = sub ? await spliteco.home() : null;
       return successResponse(
-        { profile: toProfileDto(updated ?? row, env, home && home.ok ? home.value.slug : null) },
+        { profile: toProfileDto(updated ?? row, env, getCachedSplitecoOrgSlug(actor.userId)) },
         requestId,
         200,
       );
@@ -352,6 +360,7 @@ export async function handlePaytrolRoute(
 
   // ── SplitEco Groups & Members (Paytrol-tracked only by default) ──
   const ensureTrackedGroupsTable = async () => {
+    if (trackedGroupsTableEnsured) return;
     await db
       .prepare(
         `CREATE TABLE IF NOT EXISTS paytrol_tracked_groups (
@@ -362,6 +371,7 @@ export async function handlePaytrolRoute(
         )`,
       )
       .run();
+    trackedGroupsTableEnsured = true;
   };
 
   const getTrackedGroupIds = async (): Promise<Set<string>> => {
@@ -505,9 +515,7 @@ export async function handlePaytrolRoute(
   // ── Balances (computed strictly from Paytrol fuel trips) ─────
   if (pathname === "/v1/paytrol/balances") {
     if (request.method !== "GET") return errorResponse("unsupported", "Method not allowed", 405, requestId);
-    const [currentSub, homeRes, profileRow, tripsResult] = await Promise.all([
-      spliteco.resolveSub(),
-      spliteco.home(),
+    const [profileRow, tripsResult] = await Promise.all([
       ensureProfile(db, actor, null),
       db
         .prepare("SELECT * FROM paytrol_trips WHERE creator_uid = ? ORDER BY created_at DESC LIMIT 500")
@@ -515,8 +523,12 @@ export async function handlePaytrolRoute(
         .all<Record<string, unknown>>(),
     ]);
 
+    const currentSub =
+      (typeof profileRow.spliteco_sub === "string" && profileRow.spliteco_sub) ||
+      (await spliteco.resolveSub()) ||
+      actor.userId;
     const webBase = env.SPLITECO_WEB_URL?.replace(/\/+$/, "") ?? null;
-    const orgSlug = homeRes.ok ? homeRes.value.slug : null;
+    const orgSlug = getCachedSplitecoOrgSlug(actor.userId);
     const currency = String(profileRow.currency || "INR");
 
     const grouped = new Map<

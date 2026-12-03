@@ -18,16 +18,18 @@ import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi } from "@/lib/paytrol-api";
+import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
 export default function GroupsPage() {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
-  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>([]);
-  const [trackedIds, setTrackedIds] = React.useState<Set<string>>(new Set());
+  const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
+  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
+  const [trackedIds, setTrackedIds] = React.useState<Set<string>>(() => new Set(cachedGroups?.trackedIds ?? []));
   const [expandedIds, setExpandedIds] = React.useState<Set<string>>(new Set());
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(() => cachedGroups === null);
 
   const [importOpen, setImportOpen] = React.useState(false);
   const [importSearch, setImportSearch] = React.useState("");
@@ -44,12 +46,13 @@ export default function GroupsPage() {
 
   const load = React.useCallback(async () => {
     if (!token) return;
-    setLoading(true);
+    if (!readPaytrolCache(token, "allGroups")) setLoading(true);
     setError(null);
     try {
       const res = await api.listAllGroups();
       setAllGroups(res.groups);
       setTrackedIds(new Set(res.trackedIds));
+      writePaytrolCache(token, "allGroups", res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load SplitEco groups.");
     } finally {

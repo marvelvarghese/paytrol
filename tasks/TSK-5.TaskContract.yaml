@@ -1,0 +1,17 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-5
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: End-to-end performance optimization — backend TTL caching & waterfall removal, client SWR cache for instant tab switches, client-side image compression for Vision AI
+  components:
+    - projects-worker
+    - web-console-next
+  acceptance:
+    - Isolate-level TTL cache for SplitEco home & sub; GET /profile and GET /balances avoid blocking SplitEco network hops
+    - Memoized D1 table init for paytrol_tracked_groups
+    - Client-side SWR cache makes switching between Home, Trips, Groups, Balances, and Profile instant
+    - Client-side image compression resizes gallery/camera photos to <=1024px JPEG before Vision AI upload
+    - All tests, typecheck, and Next.js build pass

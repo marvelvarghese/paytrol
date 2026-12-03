@@ -8,6 +8,7 @@ import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
+import { clearPaytrolCache, readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
 const FUEL_TYPES: Array<{ id: FuelType; label: string }> = [
@@ -21,12 +22,20 @@ export default function ProfilePage() {
   const router = useRouter();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
-  const [profile, setProfile] = React.useState<PaytrolProfile | null>(null);
-  const [groups, setGroups] = React.useState<PaytrolGroup[]>([]);
-  const [fuelType, setFuelType] = React.useState<FuelType>("petrol");
-  const [currency, setCurrency] = React.useState("INR");
-  const [price, setPrice] = React.useState("");
-  const [defaultGroupId, setDefaultGroupId] = React.useState("");
+  const cachedProfile = React.useMemo(() => readPaytrolCache(token, "profile"), [token]);
+  const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
+  const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => cachedProfile);
+  const [groups, setGroups] = React.useState<PaytrolGroup[]>(() => {
+    if (!cachedGroups) return [];
+    const set = new Set(cachedGroups.trackedIds);
+    return cachedGroups.groups.filter((g) => set.has(g.id));
+  });
+  const [fuelType, setFuelType] = React.useState<FuelType>(() => cachedProfile?.defaultFuelType ?? "petrol");
+  const [currency, setCurrency] = React.useState(() => cachedProfile?.currency ?? "INR");
+  const [price, setPrice] = React.useState(() =>
+    cachedProfile && cachedProfile.lastFuelPrice > 0 ? String(cachedProfile.lastFuelPrice) : "",
+  );
+  const [defaultGroupId, setDefaultGroupId] = React.useState(() => cachedProfile?.defaultGroupId ?? "");
   const [saving, setSaving] = React.useState(false);
   const [toast, setToast] = React.useState<string | null>(null);
 
@@ -40,6 +49,7 @@ export default function ProfilePage() {
         setCurrency(p.currency);
         setPrice(p.lastFuelPrice > 0 ? String(p.lastFuelPrice) : "");
         setDefaultGroupId(p.defaultGroupId ?? "");
+        writePaytrolCache(token, "profile", p);
       })
       .catch(() => {});
   }, [api, token]);
@@ -55,6 +65,7 @@ export default function ProfilePage() {
         defaultGroupId: defaultGroupId || null,
       });
       setProfile(updated);
+      writePaytrolCache(token, "profile", updated);
       setToast("Vehicle & fuel defaults saved");
     } finally {
       setSaving(false);
@@ -62,6 +73,7 @@ export default function ProfilePage() {
   };
 
   const signOut = () => {
+    clearPaytrolCache(token);
     setToken(null);
     router.replace("/");
   };

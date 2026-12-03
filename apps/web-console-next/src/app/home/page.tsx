@@ -11,6 +11,7 @@ import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Toast } from "@/components/paytrol/Toast";
 import { TripSheet } from "@/components/paytrol/TripSheet";
 import { createPaytrolApi, formatMoney, PaytrolApiError } from "@/lib/paytrol-api";
+import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
 export default function HomePage() {
@@ -18,10 +19,15 @@ export default function HomePage() {
   const router = useRouter();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
-  const [profile, setProfile] = React.useState<PaytrolProfile | null>(null);
-  const [groups, setGroups] = React.useState<PaytrolGroup[]>([]);
-  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>([]);
-  const [trips, setTrips] = React.useState<PaytrolTrip[]>([]);
+  const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
+  const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
+  const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
+  const [groups, setGroups] = React.useState<PaytrolGroup[]>(() => {
+    if (!cachedGroups) return [];
+    const set = new Set(cachedGroups.trackedIds);
+    return cachedGroups.groups.filter((g) => set.has(g.id));
+  });
+  const [trips, setTrips] = React.useState<PaytrolTrip[]>(() => readPaytrolCache(token, "trips") ?? []);
 
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [extraction, setExtraction] = React.useState<PaytrolExtractionResult | null>(null);
@@ -41,9 +47,17 @@ export default function HomePage() {
       setAllGroups(gRes.groups);
       setGroups(gRes.groups.filter((g) => trackedSet.has(g.id)));
       setTrips(t);
+      writePaytrolCache(token, "profile", p);
+      writePaytrolCache(token, "allGroups", gRes);
+      writePaytrolCache(token, "trips", t);
       if (p.lastFuelPrice <= 0) {
         router.replace("/setup");
       }
+      // Warm Balances cache in background so switching to Balances tab is instant
+      api
+        .getBalances()
+        .then((b) => writePaytrolCache(token, "balances", b))
+        .catch(() => {});
     } catch (err) {
       if (err instanceof PaytrolApiError && err.status === 401) {
         setToken(null);
@@ -193,8 +207,16 @@ export default function HomePage() {
         trips={trips}
         onGroupsChanged={() => void loadData()}
         onSaved={(saved) => {
-          setTrips((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+          setTrips((prev) => {
+            const next = [saved, ...prev.filter((t) => t.id !== saved.id)];
+            writePaytrolCache(token, "trips", next);
+            return next;
+          });
           setToast(`Split ${formatMoney(saved.totalCost, currency)} · ${saved.splitecoGroupName}`);
+          api
+            .getBalances()
+            .then((b) => writePaytrolCache(token, "balances", b))
+            .catch(() => {});
         }}
         extraction={extraction}
         localPreviewUrl={previewUrl}

@@ -6,23 +6,28 @@ import type { PaytrolBalancesResponse } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { createPaytrolApi, formatMoney } from "@/lib/paytrol-api";
+import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
 export default function BalancesPage() {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
-  const [data, setData] = React.useState<PaytrolBalancesResponse | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const cachedBalances = React.useMemo(() => readPaytrolCache(token, "balances"), [token]);
+  const [data, setData] = React.useState<PaytrolBalancesResponse | null>(() => cachedBalances);
+  const [loading, setLoading] = React.useState(() => cachedBalances === null);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!token) return;
-    setLoading(true);
+    if (!readPaytrolCache(token, "balances")) setLoading(true);
     api
       .getBalances()
-      .then((res) => setData(res))
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load SplitEco balances."))
+      .then((res) => {
+        setData(res);
+        writePaytrolCache(token, "balances", res);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load Paytrol balances."))
       .finally(() => setLoading(false));
   }, [api, token]);
 
