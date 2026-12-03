@@ -1,0 +1,14 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-4
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Resolve stage.paytrol.spliteco.app -> stage and paytrol.spliteco.app -> prod in environmentFromHost
+  components:
+    - web-console-next
+  acceptance:
+    - paytrol.spliteco.app resolves deployEnv to prod and talks to paytrol-api-edge-prod
+    - stage.paytrol.spliteco.app resolves deployEnv to stage and talks to paytrol-api-edge-stage
+    - All web-console-next unit tests and Next.js build pass

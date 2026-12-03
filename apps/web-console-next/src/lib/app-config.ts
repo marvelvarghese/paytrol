@@ -62,14 +62,21 @@ export const RUNTIME_KEYS: Record<keyof AppConfig, string> = {
 /** The environments a console deploy can be locked to: the API targets. */
 export const DEPLOY_ENVIRONMENTS = ["stage", "prod"] as const;
 
+const CUSTOM_DOMAIN_ENVS: Record<string, string> = {
+  "stage.paytrol.spliteco.app": "stage",
+  "paytrol.spliteco.app": "prod",
+};
+
 /**
  * The environment a request's host names, by the Worker naming every console
  * deploy follows (`<worker>-<env>.<subdomain>.workers.dev`): the first label's
- * last `-` segment, when that is a known environment. A custom domain names
- * none, and its deploy sets CONSOLE_DEPLOY_ENV instead.
+ * last `-` segment, when that is a known environment, or a mapped Paytrol
+ * custom domain (`stage.paytrol.spliteco.app` / `paytrol.spliteco.app`).
  */
 export function environmentFromHost(host: string | null | undefined): string | undefined {
-  const label = (host ?? "").toLowerCase().split(":")[0]!.split(".")[0]!;
+  const clean = (host ?? "").toLowerCase().split(":")[0]!;
+  if (clean && CUSTOM_DOMAIN_ENVS[clean]) return CUSTOM_DOMAIN_ENVS[clean];
+  const label = clean.split(".")[0]!;
   const suffix = label.slice(label.lastIndexOf("-") + 1);
   return label.includes("-") && (DEPLOY_ENVIRONMENTS as readonly string[]).includes(suffix) ? suffix : undefined;
 }
