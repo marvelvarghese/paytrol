@@ -48,7 +48,7 @@
         "GITHUB_OAUTH_CLIENT_ID": "Ov23liKBsjAqJJsmBavV",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://paytrol-api-edge-stage.cookpool.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.paytrol.app,https://paytrol-web-console-next-stage.cookpool.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.paytrol.spliteco.app,https://stage.paytrol.app,https://paytrol-web-console-next-stage.cookpool.workers.dev",
         "SOLO_MODE": "true"
       },
       "d1_databases": [
@@ -85,7 +85,7 @@
         "GITHUB_OAUTH_CLIENT_ID": "Ov23lilp2aoyeBDVU8Vc",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://paytrol-api-edge-prod.cookpool.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://prod.paytrol.app,https://paytrol-web-console-next-prod.cookpool.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://paytrol.spliteco.app,https://prod.paytrol.app,https://paytrol-web-console-next-prod.cookpool.workers.dev",
         "SOLO_MODE": "true"
       },
       "d1_databases": [

@@ -1,0 +1,15 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-3
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Wire stage.paytrol.spliteco.app and paytrol.spliteco.app custom domains in CORS, OAuth return_to allowlist, and intent.yaml
+  components:
+    - api-edge
+    - identity-worker
+  acceptance:
+    - api-edge CORS allows https://stage.paytrol.spliteco.app on stage and https://paytrol.spliteco.app on prod
+    - identity-worker OAUTH_ALLOWED_CONSOLE_ORIGINS allows both custom domains
+    - api-edge and identity-worker deployed to stage and prod
