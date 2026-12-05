@@ -143,24 +143,25 @@
   --pt-aur: 0;
 }
 html[data-pt-dark="1"] {
-  --pt-p: #10b981;
-  --pt-onp: #020617;
-  --pt-canvas: linear-gradient(180deg, #0d131a 0%, #111822 45%, #090d12 100%);
-  --pt-card: #121821;
-  --pt-raise: rgba(255, 255, 255, 0.1);
+  /* True-black dark theme: black canvas, raised greys that read as cards. */
+  --pt-p: #ffffff;
+  --pt-onp: #000000;
+  --pt-canvas: #000000;
+  --pt-card: #141416;
+  --pt-raise: #1c1c1f;
   --pt-raise-line: rgba(255, 255, 255, 0.1);
-  --pt-ink: #f8fafc;
-  --pt-mut: #94a3b8;
-  --pt-faint: #64748b;
-  --pt-line: rgba(255, 255, 255, 0.06);
-  --pt-soft: rgba(255, 255, 255, 0.1);
-  --pt-chip: #059669;
-  --pt-shadow: rgba(0, 0, 0, 0.45);
+  --pt-ink: #f5f5f7;
+  --pt-mut: #a1a1aa;
+  --pt-faint: #71717a;
+  --pt-line: rgba(255, 255, 255, 0.08);
+  --pt-soft: #232326;
+  --pt-chip: #3a3a3f;
+  --pt-shadow: rgba(0, 0, 0, 0.6);
   --pt-pos: #34d399;
   --pt-neg: #fb7185;
-  --pt-nav: rgba(15, 20, 25, 0.95);
+  --pt-nav: rgba(10, 10, 11, 0.96);
 }
-html[data-pt-dark="1"] body { background: #090d12; }
+html[data-pt-dark="1"] body { background: #000000; }
 
 @layer components {
   /* Page background (was .pt-sky). */
@@ -187,10 +188,11 @@ html[data-pt-dark="1"] body { background: #090d12; }
     -webkit-backdrop-filter: blur(16px);
   }
   html[data-pt-dark="1"] .pt-glass, html[data-pt-dark="1"] .pt-iri {
-    background: linear-gradient(135deg, rgba(30,41,59,.92) 0%, rgba(23,37,56,.9) 50%, rgba(42,29,48,.92) 100%);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    background: linear-gradient(135deg, #1d1d21 0%, #17171a 55%, #1c1a20 100%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   }
+  html[data-pt-dark="1"] .pt-sheet { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.1); }
   .pt-aur { display: none; }
   /* Dark trip-meter well used by the camera and scanner. */
   .pt-meter { background: radial-gradient(circle at 50% 42%, #1b2733 0%, #0d131a 75%, #090d12 100%); color: #fff; }
@@ -250,7 +252,7 @@ html[data-pt-dark="1"] body { background: #090d12; }
   .pt-seg { display: grid; gap: 6px; padding: 4px; border-radius: 12px; background: var(--pt-soft); }
   .pt-seg > button { padding: 8px 0; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--pt-mut); transition: background-color .2s, color .2s, box-shadow .2s; }
   .pt-seg > button[aria-pressed="true"], .pt-seg > button[aria-selected="true"] { background: var(--pt-card); color: var(--pt-ink); box-shadow: 0 1px 3px rgba(15,23,42,.1); }
-  html[data-pt-dark="1"] .pt-seg > button[aria-pressed="true"], html[data-pt-dark="1"] .pt-seg > button[aria-selected="true"] { background: #1e293b; }
+  html[data-pt-dark="1"] .pt-seg > button[aria-pressed="true"], html[data-pt-dark="1"] .pt-seg > button[aria-selected="true"] { background: #3a3a3f; box-shadow: none; }
   .pt-title { font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
   .pt-money { font-family: "Plus Jakarta Sans", "Manrope", sans-serif; font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
   .pt-cents { color: var(--pt-faint); font-weight: 600; }
@@ -291,3 +293,15 @@ html[data-pt-dark="1"] body { background: #090d12; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
   .tabular-nums { font-variant-numeric: tabular-nums; }
 }
+
+/* Skeleton loaders: a soft shimmer where data is about to land. */
+@layer components {
+  .pt-skel {
+    background: linear-gradient(90deg, var(--pt-soft) 0%, var(--pt-line) 40%, var(--pt-soft) 80%);
+    background-size: 220% 100%;
+    animation: pt-skel 1.3s ease-in-out infinite;
+  }
+  html[data-pt-dark="1"] .pt-skel { background-image: linear-gradient(90deg, #1c1c1f 0%, #2a2a2e 40%, #1c1c1f 80%); }
+}
+@keyframes pt-skel { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .pt-skel { animation: none; } }

@@ -201,5 +201,23 @@ export const manifest: MigrationManifest = {
       description:
         "Paytrol core tables: paytrol_profiles, paytrol_trips, paytrol_photos (7-day TTL), and paytrol_scan_usage",
     },
+    {
+      id: "220_paytrol_notifications",
+      context: "projects",
+      path: "220_paytrol_notifications/up.sql",
+      checksum:
+        "d5efd826d1c03ec2f910c71fb46c983c41132264bce3e3c16156a06f3b14e2c3",
+      description:
+        "Paytrol notifications (TSK-10): paytrol_notifications inbox (90-day), paytrol_notification_preferences, and paytrol_push_subscriptions for Web Push",
+    },
+    {
+      id: "230_paytrol_settlement_once",
+      context: "projects",
+      path: "230_paytrol_settlement_once/up.sql",
+      checksum:
+        "32bfdf301cccaf77fed58fb20f851270f190284f5cdd6590ba591c66ae56ec36",
+      description:
+        "Paytrol settlements (TSK-10): unique (user_id, spliteco_settlement_id) so a retried settle-up is stored once",
+    },
   ],
 };

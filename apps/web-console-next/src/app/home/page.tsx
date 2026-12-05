@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Camera, Car, ChevronDown, Droplet, ListFilter, Plus, Search, Zap } from "lucide-react";
+import { Camera, Car, Check, ChevronDown, ListFilter, Plus, Search, Zap } from "lucide-react";
 import type {
   PaytrolExtractionResult,
   PaytrolGroup,
@@ -12,6 +12,11 @@ import type {
   PaytrolVehicle,
 } from "@saas/contracts/paytrol";
 import { HomeScanner } from "@/components/paytrol/HomeScanner";
+import { NotificationBell } from "@/components/paytrol/NotificationBell";
+import { Sheet } from "@/components/paytrol/Sheet";
+import { displayNameOf, greeting } from "@/lib/paytrol-people";
+import { SkeletonRows } from "@/components/paytrol/Skeleton";
+import { useRealtimeEvents } from "@/components/paytrol/NotificationsProvider";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { money } from "@/components/paytrol/Money";
 import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
@@ -39,6 +44,7 @@ export default function HomePage() {
     return cachedGroups.groups.filter((g) => set.has(g.id));
   });
   const [trips, setTrips] = React.useState<PaytrolTrip[]>(() => readPaytrolCache(token, "trips") ?? []);
+  const [loaded, setLoaded] = React.useState(() => readPaytrolCache(token, "trips") !== null);
 
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [extraction, setExtraction] = React.useState<PaytrolExtractionResult | null>(null);
@@ -80,6 +86,7 @@ export default function HomePage() {
       writePaytrolCache(token, "allGroups", gRes);
       writePaytrolCache(token, "trips", t);
       writePaytrolCache(token, "vehicles", v);
+      setLoaded(true);
       if (p.lastFuelPrice <= 0) {
         router.replace("/setup");
       }
@@ -92,13 +99,18 @@ export default function HomePage() {
       if (err instanceof PaytrolApiError && err.status === 401) {
         setToken(null);
         router.replace("/");
+        return;
       }
+      // Offline or a server hiccup: stop the skeleton and say so.
+      setLoaded(true);
+      setToast("Couldn't load your trips. Check your connection.");
     }
   }, [api, token, router, setToken]);
 
   React.useEffect(() => {
     void loadData();
   }, [loadData]);
+  useRealtimeEvents(["trip.", "payment.", "group."], () => void loadData());
 
   const currency = profile?.currency || "INR";
 
@@ -124,7 +136,8 @@ export default function HomePage() {
   );
 
   const mySub = profile?.splitecoSub ?? null;
-  const firstName = (profile?.displayName ?? "").split(" ")[0] || "there";
+  const [vehicleSheet, setVehicleSheet] = React.useState(false);
+  const fullName = displayNameOf(profile);
   const initial = (profile?.displayName ?? "Y").trim().charAt(0).toUpperCase() || "Y";
   const isEv = activeVehicle?.fuelType === "electric";
   const lastKm = trips[0]?.distanceKm ?? null;
@@ -165,75 +178,50 @@ export default function HomePage() {
       <PageDrawer
         resting={
           <>
-            <Link href="/home" className="pt-press flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F1419] text-white ptdark:bg-white ptdark:text-slate-950">
-                <Droplet className="h-4 w-4 fill-current" />
-              </span>
-              <span className="pt-display text-lg font-bold text-[var(--pt-ink)]">Paytrol</span>
-            </Link>
-            <div className="flex items-center gap-2">
-              <Link href="/balances" aria-label="Balances" className="pt-rb">
-                <Bell className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/profile"
-                aria-label="Profile"
-                className="pt-press flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--pt-chip)] text-sm font-bold text-white shadow-sm"
-              >
+            <Link href="/profile" aria-label="Profile" className="pt-press flex min-w-0 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--pt-chip)] text-sm font-bold text-white">
                 {initial}
-              </Link>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[11px] font-medium leading-tight text-[var(--pt-mut)]">{greeting()}</span>
+                {profile ? (
+                  <span className="pt-display block truncate text-[16px] font-bold leading-tight text-[var(--pt-ink)]">{fullName}</span>
+                ) : (
+                  <span className="pt-skel mt-1 block h-4 w-28 rounded-md" aria-label="Loading name" />
+                )}
+              </span>
+            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVehicleSheet(true)}
+                aria-label={`Vehicle: ${activeVehicle?.name ?? "none"}. Change vehicle`}
+                className="pt-press flex h-10 max-w-[108px] items-center gap-1 rounded-xl border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] pl-2.5 pr-2 text-xs font-semibold text-[var(--pt-ink)] shadow-sm"
+              >
+                {isEv ? <Zap className="h-3.5 w-3.5 shrink-0" /> : <Car className="h-3.5 w-3.5 shrink-0" />}
+                <span className="truncate">{activeVehicle?.name ?? "Vehicle"}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--pt-faint)]" />
+              </button>
+              <NotificationBell />
             </div>
           </>
         }
         expandedBar={<HomeExpandedBar label={`${activeVehicle?.name ?? "Trips"}${lastKm != null ? ` · ${lastKm.toFixed(1)} km` : ""}`} onTrip={() => openNew()} />}
         hero={
-          <>
-            <div className="flex items-baseline justify-between gap-2 px-5 pb-3 pt-1">
-              <h1 className="pt-display truncate text-[26px] font-bold text-[var(--pt-ink)]">Hey, {firstName}</h1>
-              {priceLine && <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--pt-mut)]">{priceLine}</span>}
-            </div>
-
-            <div role="radiogroup" aria-label="Vehicle" className="flex items-center gap-2 overflow-x-auto px-5 pb-4 scrollbar-none">
-              {vehicles.map((v) => {
-                const on = v.id === activeVehicle?.id;
-                const Icon = v.fuelType === "electric" ? Zap : Car;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => void pickVehicle(v)}
-                    className={`pt-press flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold ${
-                      on
-                        ? "bg-[#0F1419] text-white shadow-md ptdark:bg-white ptdark:text-slate-950"
-                        : "border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] text-[var(--pt-ink)] shadow-sm"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {v.name}
-                  </button>
-                );
-              })}
-              <Link href="/profile#vehicles" aria-label="Add vehicle" className="pt-rb shrink-0">
-                <Plus className="h-4 w-4" />
-              </Link>
-            </div>
-
-            <div className="px-5 pb-2">
-              <HomeScanner
-                paused={sheetOpen}
-                onExtracted={(res, localUrl) => {
-                  setEditingTrip(null);
-                  setTemplateTrip(null);
-                  setExtraction(res);
-                  setPreviewUrl(localUrl);
-                  setSheetOpen(true);
-                }}
-                onManualEntry={() => openNew()}
-              />
-            </div>
-          </>
+          <div className="px-5 pt-1">
+            <HomeScanner
+              paused={sheetOpen}
+              caption={priceLine}
+              onExtracted={(res, localUrl) => {
+                setEditingTrip(null);
+                setTemplateTrip(null);
+                setExtraction(res);
+                setPreviewUrl(localUrl);
+                setSheetOpen(true);
+              }}
+              onManualEntry={() => openNew()}
+            />
+          </div>
         }
         handle={
           <div className="flex items-center justify-between">
@@ -250,7 +238,9 @@ export default function HomePage() {
           </div>
         }
       >
-        {trips.length === 0 ? (
+        {!loaded ? (
+          <SkeletonRows rows={4} label="Loading trips" />
+        ) : trips.length === 0 ? (
           <div className="pt-pop py-10 text-center">
             <p className="pt-display font-bold text-[var(--pt-ink)]">No trips yet</p>
             <p className="mt-1 text-xs text-[var(--pt-mut)]">Point the camera at your trip meter to log one.</p>
@@ -270,6 +260,45 @@ export default function HomePage() {
           ))
         )}
       </PageDrawer>
+
+      <Sheet open={vehicleSheet} onClose={() => setVehicleSheet(false)} title="Vehicle">
+        <div role="radiogroup" aria-label="Vehicle" className="space-y-2">
+          {vehicles.map((v) => {
+            const on = v.id === activeVehicle?.id;
+            const ev = v.fuelType === "electric";
+            const Icon = ev ? Zap : Car;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setVehicleSheet(false);
+                  if (!on) void pickVehicle(v);
+                }}
+                className={`pt-press flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left ${
+                  on ? "border-[var(--pt-ink)] bg-[var(--pt-soft)]" : "border-[var(--pt-line)] bg-[var(--pt-card)]"
+                }`}
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--pt-soft)] text-[var(--pt-ink)]">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-[var(--pt-ink)]">{v.name}</span>
+                  <span className="block text-xs tabular-nums text-[var(--pt-mut)]">
+                    {money(v.defaultPrice, currency)}/{ev ? "kWh" : "L"} · {v.defaultMileage} {ev ? "km/kWh" : "km/L"}
+                  </span>
+                </span>
+                {on && <Check className="h-4 w-4 text-[var(--pt-ink)]" />}
+              </button>
+            );
+          })}
+          <Link href="/profile" onClick={() => setVehicleSheet(false)} className="pt-btn pt-tint h-12 w-full text-sm">
+            <Plus className="h-4 w-4" /> Add or edit vehicles
+          </Link>
+        </div>
+      </Sheet>
 
       <TripDetailSheet
         trip={detailTrip}

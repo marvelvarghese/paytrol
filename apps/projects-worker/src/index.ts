@@ -1,9 +1,11 @@
 import type { Env } from "./env.js";
 import { route } from "./router.js";
+// Durable Object class for the REALTIME_HUB binding (one per Paytrol user).
+export { RealtimeHub } from "./realtime/hub.js";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    return route(request, env);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return route(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
 

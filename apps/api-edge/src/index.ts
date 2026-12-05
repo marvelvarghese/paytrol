@@ -21,6 +21,7 @@ import {
   handleIntegrationsIngressRoute,
 } from "./integrations-facade";
 import { isSoloMode, isSoloSuppressed } from "./solo-mode";
+import { REALTIME_PATH, handleRealtime } from "./realtime";
 
 // Durable Object class backing the PERF5 Stage B rate-limit counters. Must be
 // exported from the Worker entry so the runtime can instantiate it for the
@@ -34,6 +35,13 @@ export default {
 
     const url = new URL(request.url);
     const requestId = resolveRequestId(request);
+
+    // Live channel (TSK-10): a WebSocket upgrade. Handled before every facade
+    // (the paytrol facade rewraps responses) and returned untouched — CORS
+    // doesn't apply to WebSockets and rewrapping a 101 would drop the socket.
+    if (url.pathname === REALTIME_PATH && request.method === "GET") {
+      return handleRealtime(request, env, requestId);
+    }
 
     let response: Response;
 

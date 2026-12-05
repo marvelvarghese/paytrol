@@ -4,6 +4,7 @@ import * as React from "react";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider, useSession } from "@/lib/session";
+import { NotificationsProvider } from "@/components/paytrol/NotificationsProvider";
 import { ToastProvider } from "@/components/ui/toast";
 import { CommandPaletteProvider } from "@/components/shell/command-palette";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -60,11 +61,13 @@ export function Providers({ config, children }: { config: AppConfig; children: R
         <QueryClientCtx.Provider value={queryClient}>
           <SessionProvider>
             <CacheResetOnAuthChange />
-            <ToastProvider>
-              <TooltipProvider delayDuration={200}>
-                <CommandPaletteProvider>{children}</CommandPaletteProvider>
-              </TooltipProvider>
-            </ToastProvider>
+            <NotificationsProvider>
+              <ToastProvider>
+                <TooltipProvider delayDuration={200}>
+                  <CommandPaletteProvider>{children}</CommandPaletteProvider>
+                </TooltipProvider>
+              </ToastProvider>
+            </NotificationsProvider>
           </SessionProvider>
         </QueryClientCtx.Provider>
       </QueryClientProvider>

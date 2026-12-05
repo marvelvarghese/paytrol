@@ -19,7 +19,7 @@
 //   never asks the server for files a newer deploy has removed.
 // - API calls and sign-in routes are never cached here.
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const PAGE_CACHE = `paytrol-pages-${VERSION}`;
 const RSC_CACHE = `paytrol-rsc-${VERSION}`;
 const ASSET_CACHE = `paytrol-assets-${VERSION}`;
@@ -196,4 +196,44 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.get('rsc') === '1') {
     event.respondWith(serveRsc(event));
   }
+});
+
+// ── Push notifications (TSK-10) ─────────────────────────────────────────────
+// The server sends { title, body, url, tag } (Web Push, VAPID). When Paytrol is
+// open on screen the live channel already showed it, so stay quiet then.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'Paytrol', body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      if (wins.some((w) => w.visibilityState === 'visible')) return undefined;
+      return self.registration.showNotification(data.title || 'Paytrol', {
+        body: data.body || '',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: data.tag || undefined,
+        data: { url: data.url || '/home' },
+      });
+    })
+  );
+});
+
+// Tap: focus an open Paytrol window and take it there, or open one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/home', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && 'focus' in w) {
+          return w.navigate(url).then((nw) => (nw || w).focus()).catch(() => w.focus());
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });

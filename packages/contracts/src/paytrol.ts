@@ -151,3 +151,112 @@ export interface PaytrolBalancesResponse {
   splitecoWebUrl: string | null;
   groups: PaytrolGroupBalanceSummary[];
 }
+
+/** POST /v1/paytrol/settlements */
+export interface RecordPaytrolSettlementRequest {
+  groupId: string | null;
+  fromUserId: string;
+  toUserId: string;
+  amountCents: number;
+  currency: string;
+  paymentMethod: SettlementMethod;
+  note?: string;
+  /**
+   * Client-generated key (one per settle-up attempt, reused on retry). Sent to
+   * SplitEco as its idempotency-key so a retried request never records the
+   * payment twice. 8–128 chars of [A-Za-z0-9_-].
+   */
+  idempotencyKey?: string;
+}
+
+// ── Notifications (TSK-10) ─────────────────────────────────────────────────
+
+export const PAYTROL_NOTIFICATION_TYPES = [
+  "trip_added",
+  "trip_updated",
+  "trip_deleted",
+  "payment_recorded",
+  "reminder",
+  "member_added",
+] as const;
+
+export type PaytrolNotificationType = (typeof PAYTROL_NOTIFICATION_TYPES)[number];
+
+export interface PaytrolNotification {
+  id: string;
+  type: PaytrolNotificationType;
+  title: string;
+  body: string;
+  /** In-app path to open on tap (e.g. "/history", "/group?id=…"). */
+  url: string;
+  groupId: string | null;
+  groupName: string | null;
+  tripId: string | null;
+  settlementId: string | null;
+  /** The Paytrol user who caused it. */
+  actorUserId: string | null;
+  actorName: string | null;
+  amountCents: number | null;
+  currency: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+/** GET /v1/paytrol/notifications?limit&cursor */
+export interface PaytrolNotificationsPage {
+  notifications: PaytrolNotification[];
+  unreadCount: number;
+  nextCursor: string | null;
+}
+
+/** POST /v1/paytrol/notifications/read — `{ ids }` or `{ all: true }`. */
+export type MarkPaytrolNotificationsReadRequest = { ids: string[] } | { all: true };
+
+/** GET/PUT /v1/paytrol/notification-preferences — every type, true = on. */
+export type PaytrolNotificationPreferences = Record<PaytrolNotificationType, boolean>;
+
+/** POST /v1/paytrol/reminders. `toUserId` is a SplitEco sub. */
+export interface SendPaytrolReminderRequest {
+  toUserId: string;
+  amountCents: number;
+  currency: string;
+  note?: string;
+  groupId?: string | null;
+}
+
+export interface SendPaytrolReminderResponse {
+  sent: boolean;
+  /** Why nothing was sent: "not_on_paytrol" | "disabled". */
+  reason?: string;
+}
+
+/** GET /v1/paytrol/push/key (503 when push isn't configured on the server). */
+export interface PaytrolPushKeyResponse {
+  publicKey: string;
+}
+
+export interface PaytrolPushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** Messages on the GET /v1/realtime WebSocket (subprotocols ["paytrol", token]). */
+export type PaytrolRealtimeEventType =
+  | "hello"
+  | "reset"
+  | "trip.added"
+  | "trip.updated"
+  | "trip.deleted"
+  | "payment.added"
+  | "group.changed"
+  | "notification.new";
+
+export interface PaytrolRealtimeEvent {
+  type: PaytrolRealtimeEventType | (string & {});
+  seq?: number;
+  at?: string;
+  groupId?: string | null;
+  id?: string | null;
+  /** Paytrol user id of whoever caused it. */
+  by?: string | null;
+}

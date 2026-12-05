@@ -52,14 +52,14 @@ export function BottomNav() {
   };
 
   return (
-    <nav className="relative z-30 shrink-0 border-t border-slate-200/70 bg-[var(--pt-nav)] px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl ptdark:border-white/10">
+    <nav className="relative z-30 shrink-0 border-t border-[var(--pt-line)] bg-[var(--pt-nav)] px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
       <div className="grid grid-cols-5 items-center">
         {LEFT.map(renderTab)}
 
-        <div className="-mt-4 flex flex-col items-center justify-center">
+        <div className="flex flex-col items-center justify-center py-1">
           <Link
             href="/home"
-            aria-label={onHome && camera === "live" ? "Capture the trip meter" : "Capture trip meter"}
+            aria-label={reading ? "Reading the trip meter" : onHome && camera === "live" ? "Capture the trip meter" : "Capture trip meter"}
             aria-current={onHome ? "page" : undefined}
             onClick={(e) => {
               e.preventDefault();
@@ -73,20 +73,17 @@ export function BottomNav() {
                 requestCameraStart();
               }
             }}
-            className="pt-press flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[var(--pt-ink)] bg-[var(--pt-card)] text-[var(--pt-ink)] shadow-lg shadow-slate-900/10 ring-4 ring-[var(--pt-card)] touch-manipulation ptdark:border-white/85 ptdark:bg-[#161D26] ptdark:ring-[#0F1419]"
+            className={cn(
+              "pt-press flex h-11 w-11 items-center justify-center rounded-[14px] touch-manipulation transition-colors",
+              onHome ? "bg-[var(--pt-soft)] text-[var(--pt-ink)] ring-1 ring-[var(--pt-line)]" : "text-[var(--pt-faint)]",
+            )}
           >
             {reading ? (
-              <span aria-hidden="true" className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-current/30 border-t-current" />
+              <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-current/30 border-t-current" />
             ) : (
-              <Camera className="h-6 w-6" strokeWidth={2} />
+              <Camera className="h-5 w-5" strokeWidth={onHome ? 2.1 : 1.9} />
             )}
           </Link>
-          <span
-            aria-hidden="true"
-            className={cn("mt-0.5 text-[10px] font-bold text-[var(--pt-ink)] transition-opacity duration-200", onHome ? "opacity-100" : "opacity-0")}
-          >
-            {reading ? "Reading" : "Capture"}
-          </span>
         </div>
 
         {RIGHT.map(renderTab)}

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight, Plus, UserPlus, Users } from "lucide-react";
 import type { PaytrolBalancesResponse, PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
+import { SkeletonRows } from "@/components/paytrol/Skeleton";
+import { useRealtimeEvents } from "@/components/paytrol/NotificationsProvider";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Money, money } from "@/components/paytrol/Money";
 import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
@@ -36,6 +38,7 @@ export default function FriendsPage() {
   const [allGroups, setAllGroups] = React.useState<PaytrolGroup[]>(() => cachedGroups?.groups ?? []);
   const [trackedIds, setTrackedIds] = React.useState<Set<string>>(() => new Set(cachedGroups?.trackedIds ?? []));
   const [trips, setTrips] = React.useState<PaytrolTrip[]>(() => readPaytrolCache(token, "trips") ?? []);
+  const [loaded, setLoaded] = React.useState(() => cachedGroups !== null);
   const [balances, setBalances] = React.useState<PaytrolBalancesResponse | null>(() => readPaytrolCache(token, "balances"));
   const [profile, setProfile] = React.useState<PaytrolProfile | null>(() => readPaytrolCache(token, "profile"));
 
@@ -75,12 +78,15 @@ export default function FriendsPage() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your friends.");
+    } finally {
+      setLoaded(true);
     }
   }, [api, token]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
+  useRealtimeEvents(["trip.", "payment.", "group."], () => void load());
 
   const tracked = React.useMemo(() => allGroups.filter((g) => trackedIds.has(g.id)), [allGroups, trackedIds]);
   const untracked = React.useMemo(() => allGroups.filter((g) => !trackedIds.has(g.id)), [allGroups, trackedIds]);
@@ -206,7 +212,9 @@ export default function FriendsPage() {
       >
         {error && <p className="py-3 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
 
-        {sub === "people" ? (
+        {!loaded ? (
+          <SkeletonRows rows={5} label="Loading friends" />
+        ) : sub === "people" ? (
           friends.length === 0 ? (
             <div className="pt-pop py-10 text-center">
               <p className="pt-display font-bold">No friends yet</p>

@@ -49,6 +49,8 @@ spec:
 
   optionalSecretEnv:
     CRON_SECRET: "secret://ws_FVVJ1K4Z/paytrol/{{ .environment }}/CRON_SECRET"
+    # Web Push VAPID key pair (P-256 JWK). Unset → no phone notifications, inbox only (TSK-10).
+    VAPID_PRIVATE_KEY: "secret://ws_FVVJ1K4Z/paytrol/{{ .environment }}/VAPID_PRIVATE_KEY"
 
   subscribe:
     environments:
@@ -88,7 +90,7 @@ spec:
     owner: sourceplane
     repo: paytrol
 
-    runtimeSecrets: "CRON_SECRET"
+    runtimeSecrets: "CRON_SECRET,VAPID_PRIVATE_KEY"
     turboFilter: "@saas/projects-worker"
     wranglerConfig: wrangler.jsonc
     wranglerTemplate: wrangler.template.jsonc

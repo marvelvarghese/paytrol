@@ -3,8 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, ChevronDown, ListFilter, Plus, Search } from "lucide-react";
+import { ChevronDown, ListFilter, Plus, Search } from "lucide-react";
 import type { PaytrolGroup, PaytrolProfile, PaytrolTrip, PaytrolVehicle } from "@saas/contracts/paytrol";
+import { SkeletonRows } from "@/components/paytrol/Skeleton";
+import { useRealtimeEvents } from "@/components/paytrol/NotificationsProvider";
+import { NotificationBell } from "@/components/paytrol/NotificationBell";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Money, money } from "@/components/paytrol/Money";
 import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
@@ -100,6 +103,7 @@ export default function HistoryPage() {
   React.useEffect(() => {
     void load();
   }, [load]);
+  useRealtimeEvents(["trip.", "payment.", "group."], () => void load());
 
   const handleDelete = async (trip: PaytrolTrip) => {
     try {
@@ -176,9 +180,7 @@ export default function HistoryPage() {
           <>
             <h1 className="pt-title text-[var(--pt-ink)]">Trips</h1>
             <div className="flex items-center gap-2">
-              <Link href="/balances" aria-label="Balances" className="pt-rb pt-press">
-                <Bell className="h-4 w-4" />
-              </Link>
+              <NotificationBell />
               <Link
                 href="/profile"
                 aria-label="Profile"
@@ -308,10 +310,7 @@ export default function HistoryPage() {
       >
         {error && <p className="py-3 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
         {loading ? (
-          <div className="space-y-3 py-3 animate-pulse">
-            <div className="h-14 rounded-xl bg-[var(--pt-soft)]" />
-            <div className="h-14 rounded-xl bg-[var(--pt-soft)]" />
-          </div>
+          <SkeletonRows rows={5} label="Loading trips" />
         ) : filtered.length === 0 ? (
           <p className="pt-pop py-10 text-center text-sm text-[var(--pt-mut)]">No trips found</p>
         ) : (

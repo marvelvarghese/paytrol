@@ -63,6 +63,13 @@ export async function resolveActor(
     });
 
     if (!response.ok) {
+      // An identity outage is not a bad session: say "try later" (503) so
+      // clients retry instead of signing the person out or giving up.
+      if (response.status >= 500) {
+        return {
+          error: errorResponse("service_unavailable", "Sign-in service is busy, try again", 503, requestId),
+        };
+      }
       return {
         error: errorResponse("unauthenticated", "Authentication failed", 401, requestId),
       };

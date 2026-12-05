@@ -104,9 +104,11 @@ interface HomeScannerProps {
   paused?: boolean;
   onExtracted: (result: PaytrolExtractionResult, localPreviewUrl: string | null) => void;
   onManualEntry: () => void;
+  /** Small text in the camera's top-right while it's off, e.g. fuel price · mileage. */
+  caption?: string | null | undefined;
 }
 
-export function HomeScanner({ paused = false, onExtracted, onManualEntry }: HomeScannerProps) {
+export function HomeScanner({ paused = false, onExtracted, onManualEntry, caption }: HomeScannerProps) {
   const { target, token } = useSession();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
@@ -175,7 +177,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
   const startCamera = React.useCallback(async () => {
     if (startingRef.current || streamRef.current) return;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Camera unavailable on this device. Choose a photo or enter manually.");
+      setCameraError("No camera here. Pick a photo or type it in.");
       return;
     }
     startingRef.current = true;
@@ -215,7 +217,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
         stopCamera();
       }, IDLE_MS);
     } catch {
-      setCameraError("Camera permission denied or unavailable. Tap Start camera or choose a photo.");
+      setCameraError("Camera blocked. Allow it in your browser, or pick a photo.");
       setCameraState("idle");
     } finally {
       startingRef.current = false;
@@ -465,9 +467,9 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
   const statusLabel = !cameraActive ? (starting ? "Opening camera…" : "Point at the trip meter") : reticleLocked ? "Trip meter found" : hudLabel;
 
   return (
-    <section className="space-y-3">
-      <div className="rounded-[22px] border border-[var(--pt-raise-line)] bg-[var(--pt-raise)] p-2.5 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)]">
-        <div className="pt-meter relative h-[264px] w-full overflow-hidden rounded-[16px]">
+    <section>
+      <div className="rounded-[24px] shadow-[0_18px_40px_-16px_rgba(15,23,42,0.35)] ptdark:shadow-none ptdark:ring-1 ptdark:ring-white/10">
+        <div className="pt-meter relative h-[clamp(300px,50vh,420px)] w-full overflow-hidden rounded-[24px]">
           <video
             ref={videoRef}
             autoPlay
@@ -485,8 +487,11 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
               ) : (
                 <span className={`h-2 w-2 shrink-0 rounded-full bg-emerald-400 ${reticleLocked ? "animate-ping" : "animate-pulse"}`} />
               )}
-              <span className="truncate">{statusLabel}</span>
+              <span className="truncate">{!cameraActive && cameraError && !starting ? "Camera off" : statusLabel}</span>
             </span>
+            {!cameraActive && caption && (
+              <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white/75 backdrop-blur-md">{caption}</span>
+            )}
             {cameraActive && (
               <button
                 type="button"
@@ -501,7 +506,7 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
 
           {/* Breathing corner brackets + scan line */}
           <div
-            className={`pointer-events-none absolute inset-x-10 top-[58px] bottom-[74px] ${reticleLocked ? "" : "pt-breathe"}`}
+            className={`pointer-events-none absolute inset-x-8 top-[60px] bottom-[80px] ${reticleLocked ? "" : "pt-breathe"}`}
           >
             <span className="absolute left-0 top-0 h-5 w-5 rounded-tl-md border-l-2 border-t-2 border-white/80" />
             <span className="absolute right-0 top-0 h-5 w-5 rounded-tr-md border-r-2 border-t-2 border-white/80" />
@@ -515,13 +520,16 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
                 {starting ? (
                   <span className="h-6 w-6 animate-spin rounded-full border-[2.5px] border-white/20 border-t-emerald-300" />
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void startCamera()}
-                    className="pt-press pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
-                  >
-                    <Camera className="h-4 w-4" /> Open camera
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void startCamera()}
+                      className="pt-press pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white"
+                    >
+                      <Camera className="h-4 w-4" /> Open camera
+                    </button>
+                    {cameraError && <p className="mt-2.5 max-w-[240px] text-[11px] leading-snug text-white/60">{cameraError}</p>}
+                  </>
                 )}
               </div>
             )}
@@ -586,12 +594,6 @@ export function HomeScanner({ paused = false, onExtracted, onManualEntry }: Home
         </div>
       </div>
 
-
-      {cameraError && (
-        <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 ptdark:bg-amber-500/15 ptdark:text-amber-200">
-          {cameraError}
-        </p>
-      )}
 
       <input
         ref={fileInputRef}

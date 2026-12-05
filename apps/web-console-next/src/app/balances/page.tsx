@@ -5,12 +5,15 @@ import Link from "next/link";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Bell, ChevronDown, ExternalLink, Landmark, Smartphone } from "lucide-react";
 import type { PaytrolBalancesResponse, SettlementMethod } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
+import { SkeletonBlock, SkeletonRows } from "@/components/paytrol/Skeleton";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Money, money } from "@/components/paytrol/Money";
 import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
 import { Sheet } from "@/components/paytrol/Sheet";
 import { Toast } from "@/components/paytrol/Toast";
-import { createPaytrolApi } from "@/lib/paytrol-api";
+import { createPaytrolApi, PaytrolApiError } from "@/lib/paytrol-api";
+import { NotificationBell } from "@/components/paytrol/NotificationBell";
+import { useRealtimeEvents } from "@/components/paytrol/NotificationsProvider";
 import { readPaytrolCache, writePaytrolCache } from "@/lib/paytrol-cache";
 import { useSession } from "@/lib/session";
 
@@ -55,6 +58,12 @@ export default function BalancesPage() {
   const [toast, setToast] = React.useState<string | null>(null);
   const [settling, setSettling] = React.useState<Row | null>(null);
   const [submittingSettle, setSubmittingSettle] = React.useState<SettlementMethod | null>(null);
+  // One key per settle sheet, so a retry after a timeout never records the payment twice.
+  const settleKey = React.useRef<string>("");
+  React.useEffect(() => {
+    if (settling) settleKey.current = `pst-${crypto.randomUUID().replace(/-/g, "")}`;
+  }, [settling]);
+  const [reminding, setReminding] = React.useState<string | null>(null);
 
   // Guests (people tracked by name only) come from the cached group list; no extra request.
   const guests = React.useMemo(() => {
@@ -83,6 +92,7 @@ export default function BalancesPage() {
   React.useEffect(() => {
     void loadBalances();
   }, [loadBalances]);
+  useRealtimeEvents(["trip.", "payment.", "group."], () => void loadBalances());
 
   const handleConfirmSettle = async (row: Row, method: SettlementMethod) => {
     setSubmittingSettle(method);
@@ -96,6 +106,7 @@ export default function BalancesPage() {
         currency: row.currency,
         paymentMethod: method,
         note: "Settled via Paytrol",
+        idempotencyKey: settleKey.current,
       });
       setSettling(null);
       setToast(`Settled ${money(row.amountCents / 100, row.currency)} · Synced to SplitEco`);
@@ -153,18 +164,49 @@ export default function BalancesPage() {
     }
   };
 
-  const remind = (name: string, amountCents: number, cur: string) =>
-    void share(`Hey ${name}, ${money(amountCents / 100, cur)} for fuel is pending on Paytrol.`);
+  /** In-app reminder (notification + push); falls back to the share sheet for people not on Paytrol. */
+  const sendOne = async (r: Row): Promise<"sent" | "shared" | "recent" | "failed"> => {
+    try {
+      const res = await api.sendReminder({
+        toUserId: r.fromUserId,
+        amountCents: r.amountCents,
+        currency: r.currency,
+        ...(r.groupId !== "__direct__" ? { groupId: r.groupId } : {}),
+      });
+      if (res.sent) return "sent";
+      return "shared";
+    } catch (err) {
+      if (err instanceof PaytrolApiError && err.status === 429) return "recent";
+      return "failed";
+    }
+  };
 
-  const remindAll = () => {
-    const owed = rows.filter((r) => r.owedToMe);
+  const remind = async (r: Row) => {
+    setReminding(r.key);
+    const out = await sendOne(r);
+    setReminding(null);
+    if (out === "sent") setToast(`Reminded ${r.fromName}`);
+    else if (out === "recent") setToast(`You reminded ${r.fromName} in the last hour`);
+    else void share(`Hey ${r.fromName}, ${money(r.amountCents / 100, r.currency)} for fuel is pending on Paytrol.`);
+  };
+
+  const remindAll = async () => {
+    const owed = rows.filter((r) => r.owedToMe && !guests.has(r.fromUserId));
     if (owed.length === 0) {
       setToast("Everyone is settled!");
       return;
     }
-    void share(
-      `Fuel splits pending on Paytrol:\n${owed.map((r) => `• ${r.fromName}: ${money(r.amountCents / 100, r.currency)}`).join("\n")}`,
-    );
+    setReminding("all");
+    const results = await Promise.all(owed.map((r) => sendOne(r)));
+    setReminding(null);
+    const sent = results.filter((x) => x === "sent").length;
+    const offApp = owed.filter((_, i) => results[i] === "shared" || results[i] === "failed");
+    if (offApp.length > 0) {
+      void share(
+        `Fuel splits pending on Paytrol:\n${offApp.map((r) => `• ${r.fromName}: ${money(r.amountCents / 100, r.currency)}`).join("\n")}`,
+      );
+    }
+    setToast(sent > 0 ? `Reminded ${sent} ${sent === 1 ? "person" : "people"}` : offApp.length ? "Share the reminder" : "Already reminded in the last hour");
   };
 
   const settleUp = () => {
@@ -189,9 +231,7 @@ export default function BalancesPage() {
                   <ExternalLink className="h-4 w-4" />
                 </a>
               )}
-              <button type="button" onClick={remindAll} aria-label="Remind everyone who owes you" className="pt-rb pt-press">
-                <Bell className="h-4 w-4" />
-              </button>
+              <NotificationBell />
               <Link
                 href="/profile"
                 aria-label="Profile"
@@ -205,7 +245,7 @@ export default function BalancesPage() {
         expandedBar={
           <>
             <CollapseChip label={`Net ${netCents >= 0 ? "+" : "-"}${money(Math.abs(netCents) / 100, currency, true)}`} />
-            <button type="button" onClick={remindAll} className="pt-btn pt-primary pt-press h-9 px-4 text-xs">
+            <button type="button" onClick={() => void remindAll()} className="pt-btn pt-primary pt-press h-9 px-4 text-xs">
               <Bell className="h-3.5 w-3.5" /> Remind
             </button>
           </>
@@ -214,7 +254,14 @@ export default function BalancesPage() {
           <>
             <div className="px-5 pb-3">
               {loading ? (
-                <div className="pt-iri h-[92px] animate-pulse" />
+                <div className="pt-iri grid grid-cols-2 gap-4 p-4" role="status" aria-label="Loading totals">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="space-y-2.5">
+                      <SkeletonBlock className="h-3 w-20" />
+                      <SkeletonBlock className="h-7 w-28" />
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <div className="pt-iri grid grid-cols-2 divide-x divide-slate-200/70 p-4 ptdark:divide-white/10">
                   <div className="pr-3">
@@ -240,7 +287,7 @@ export default function BalancesPage() {
               <button type="button" onClick={settleUp} className="pt-btn pt-press h-auto py-3 text-sm">
                 Settle up <ArrowUpRight className="h-4 w-4" />
               </button>
-              <button type="button" onClick={remindAll} className="pt-btn pt-press h-auto py-3 text-sm">
+              <button type="button" onClick={() => void remindAll()} className="pt-btn pt-press h-auto py-3 text-sm">
                 Remind <Bell className="h-4 w-4" />
               </button>
             </div>
@@ -250,10 +297,7 @@ export default function BalancesPage() {
       >
         {error && <p className="py-3 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
         {loading ? (
-          <div className="space-y-3 py-3 animate-pulse">
-            <div className="h-14 rounded-xl bg-[var(--pt-soft)]" />
-            <div className="h-14 rounded-xl bg-[var(--pt-soft)]" />
-          </div>
+          <SkeletonRows rows={4} label="Loading balances" />
         ) : rows.length === 0 ? (
           <div className="pt-pop py-10 text-center">
             <p className="pt-display font-bold text-[var(--pt-ink)]">All settled up!</p>
@@ -302,8 +346,13 @@ export default function BalancesPage() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {r.owedToMe && !guest && (
-                    <button type="button" onClick={() => remind(r.fromName, r.amountCents, r.currency)} className="pt-btn pt-tint pt-press h-auto px-3.5 py-2.5 text-[13px]">
-                      Remind
+                    <button
+                      type="button"
+                      disabled={reminding === r.key || reminding === "all"}
+                      onClick={() => void remind(r)}
+                      className="pt-btn pt-tint pt-press h-auto px-3.5 py-2.5 text-[13px] disabled:opacity-60"
+                    >
+                      {reminding === r.key ? "Sending…" : "Remind"}
                     </button>
                   )}
                   {r.owedToMe && (
@@ -316,11 +365,7 @@ export default function BalancesPage() {
                       Pay
                     </button>
                   )}
-                  {!mine && (
-                    <button type="button" onClick={() => setSettling(r)} className="pt-btn pt-tint pt-press h-auto px-3.5 py-2.5 text-[13px]">
-                      Paid
-                    </button>
-                  )}
+
                 </div>
               </div>
             );
