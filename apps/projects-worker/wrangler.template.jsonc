@@ -8,6 +8,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/index.ts",
   "minify": false,
+  // Realtime (TSK-10): one RealtimeHub per Paytrol user (WebSocket Hibernation).
+  "durable_objects": {
+    "bindings": [{ "name": "REALTIME_HUB", "class_name": "RealtimeHub" }]
+  },
+  "migrations": [{ "tag": "rt1", "new_sqlite_classes": ["RealtimeHub"] }],
   "vars": {
     "ENVIRONMENT": "local",
     "SPLITECO_ISSUER": "http://localhost:8788",
@@ -15,6 +20,10 @@
   },
   "env": {
     "dev": {
+      "durable_objects": {
+        "bindings": [{ "name": "REALTIME_HUB", "class_name": "RealtimeHub" }]
+      },
+      "migrations": [{ "tag": "rt1", "new_sqlite_classes": ["RealtimeHub"] }],
       "vars": {
         "ENVIRONMENT": "dev",
         "SPLITECO_ISSUER": "",
@@ -23,6 +32,10 @@
     },
     "stage": {
       "workers_dev": false,
+      "durable_objects": {
+        "bindings": [{ "name": "REALTIME_HUB", "class_name": "RealtimeHub" }]
+      },
+      "migrations": [{ "tag": "rt1", "new_sqlite_classes": ["RealtimeHub"] }],
       "vars": {
         "ENVIRONMENT": "stage",
         "SPLITECO_ISSUER": "https://opensplit-api-edge-stage.cookpool.workers.dev",
@@ -60,6 +73,10 @@
     },
     "prod": {
       "workers_dev": false,
+      "durable_objects": {
+        "bindings": [{ "name": "REALTIME_HUB", "class_name": "RealtimeHub" }]
+      },
+      "migrations": [{ "tag": "rt1", "new_sqlite_classes": ["RealtimeHub"] }],
       "vars": {
         "ENVIRONMENT": "prod",
         "SPLITECO_ISSUER": "https://opensplit-api-edge-prod.cookpool.workers.dev",

@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Car, CheckCircle2, ExternalLink, Fuel, Gauge, LogOut, Moon, Pencil, Sun, Trash2, Zap } from "lucide-react";
+import { Car, CheckCircle2, ExternalLink, Fuel, Gauge, LogOut, MonitorSmartphone, Moon, Pencil, Sun, Trash2, Zap } from "lucide-react";
 import type { FuelType, PaytrolGroup, PaytrolProfile, PaytrolVehicle } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { usePaytrolTheme } from "@/components/paytrol/PaytrolTheme";
+import { NotificationSettings } from "@/components/paytrol/NotificationSettings";
 import { Sheet } from "@/components/paytrol/Sheet";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
@@ -25,7 +26,7 @@ export default function ProfilePage() {
   const { target, token, setToken } = useSession();
   const router = useRouter();
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
-  const { theme, update } = usePaytrolTheme();
+  const { theme, setMode } = usePaytrolTheme();
 
   const cachedProfile = React.useMemo(() => readPaytrolCache(token, "profile"), [token]);
   const cachedGroups = React.useMemo(() => readPaytrolCache(token, "allGroups"), [token]);
@@ -302,25 +303,42 @@ export default function ProfilePage() {
         )}
       </section>
 
-      <section className="my-2 flex items-center justify-between gap-3 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--pt-soft)] text-[var(--pt-ink)] ptdark:text-amber-300">
-            {theme.dark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-          </span>
-          <div>
-            <p className="pt-display text-sm font-bold">Appearance</p>
-            <p className="text-xs text-[var(--pt-mut)]">{theme.dark ? "Dark theme active" : "Light theme active"}</p>
-          </div>
+      <section className="my-2 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="pt-display text-sm font-bold">Appearance</p>
+          <p className="text-xs text-[var(--pt-mut)]">
+            {theme.mode === "system" ? `Following your phone · ${theme.dark ? "dark" : "light"}` : theme.dark ? "Dark" : "Light"}
+          </p>
         </div>
-        <div className="pt-seg grid-cols-2" role="group" aria-label="Appearance">
-          <button type="button" aria-pressed={!theme.dark} onClick={() => update({ dark: false })} className="pt-press px-3">
-            Light
-          </button>
-          <button type="button" aria-pressed={theme.dark} onClick={() => update({ dark: true })} className="pt-press px-3">
-            Dark
-          </button>
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--pt-soft)] p-1" role="radiogroup" aria-label="Appearance">
+          {(
+            [
+              { mode: "light", label: "Light", Icon: Sun },
+              { mode: "dark", label: "Dark", Icon: Moon },
+              { mode: "system", label: "Auto", Icon: MonitorSmartphone },
+            ] as const
+          ).map(({ mode, label: text, Icon }) => {
+            const on = theme.mode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setMode(mode)}
+                className={`pt-press flex h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
+                  on ? "bg-[var(--pt-card)] text-[var(--pt-ink)] shadow-sm ptdark:bg-[#3a3a3f]" : "text-[var(--pt-mut)]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {text}
+              </button>
+            );
+          })}
         </div>
       </section>
+
+      <NotificationSettings className="my-3" />
 
       <form onSubmit={save} className="mt-3 space-y-3 rounded-2xl border border-[var(--pt-raise-line)] bg-[var(--pt-card)] p-4 shadow-sm">
         <h2 className="pt-display text-sm font-bold">Fuel defaults</h2>

@@ -122,3 +122,25 @@ export function shortWhen(trip: PaytrolTrip): string {
   const d = new Date(`${day}T00:00:00`);
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
+
+/** The person's real name for greetings; never an email or a handle. */
+export function displayNameOf(profile: { displayName?: string | null; email?: string | null } | null): string {
+  const raw = (profile?.displayName ?? "").trim();
+  if (raw && !raw.includes("@")) return raw;
+  const local = (profile?.email ?? raw).split("@")[0] ?? "";
+  const words = local.replace(/[._-]+/g, " ").replace(/\d+/g, " ").trim();
+  if (!words) return "You";
+  return words
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** "Good morning" / "Good afternoon" / "Good evening" for the local time. */
+export function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 5) return "Good evening";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}

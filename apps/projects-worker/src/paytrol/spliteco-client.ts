@@ -106,6 +106,8 @@ export type SplitecoErrorKind =
   | "not_linked"
   | "not_found"
   | "forbidden"
+  /** 403 because Paytrol's SplitEco grant (delegation scope) doesn't cover the call. */
+  | "scope"
   | "invalid"
   | "conflict"
   | "rate_limited"
@@ -327,12 +329,20 @@ async function readData(res: Response): Promise<Record<string, unknown> | null> 
   }
 }
 
-async function readErrorMessage(res: Response): Promise<string> {
+async function readError(res: Response): Promise<{ message: string; scope: boolean }> {
   try {
-    const body = (await res.json()) as { error?: { message?: unknown } } | null;
-    return typeof body?.error?.message === "string" ? body.error.message : `SplitEco answered ${res.status}`;
+    const body = (await res.json()) as {
+      error?: { code?: unknown; message?: unknown; details?: { reason?: unknown } };
+    } | null;
+    const message = typeof body?.error?.message === "string" ? body.error.message : `SplitEco answered ${res.status}`;
+    const reason = typeof body?.error?.details?.reason === "string" ? body.error.details.reason : "";
+    const code = typeof body?.error?.code === "string" ? body.error.code : "";
+    // SplitEco refuses a delegated/partner token outside its scopes with
+    // 403 forbidden + details.reason "scope" (delegation-scopes.ts).
+    const scope = res.status === 403 && (/scope|delegat/i.test(reason) || /scope|delegat/i.test(code) || /\bscope\b|delegat/i.test(message));
+    return { message, scope };
   } catch {
-    return `SplitEco answered ${res.status}`;
+    return { message: `SplitEco answered ${res.status}`, scope: false };
   }
 }
 
@@ -418,7 +428,10 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
           await disconnect();
           return fail("disconnected", "SplitEco disconnected Paytrol");
         }
-        if (!res.ok) return fail(kindForStatus(res.status), await readErrorMessage(res));
+        if (!res.ok) {
+          const err = await readError(res);
+          return fail(err.scope ? "scope" : kindForStatus(res.status), err.message);
+        }
         const data = await readData(res);
         return data ? { ok: true, value: data } : fail("unavailable", "Bad SplitEco answer");
       }
@@ -511,7 +524,9 @@ export function createSpliteco(env: Env, requestId: string, fetcher?: typeof fet
           return { ok: true, value: handles };
         },
         async createSettlement(body, key) {
-          const r = await splits("POST", "/settlements", body, key);
+          // SplitEco's settlement methods are upi | cash | bank (no "bank_transfer").
+          const wire = { ...body, paymentMethod: body.paymentMethod === "bank_transfer" ? "bank" : body.paymentMethod };
+          const r = await splits("POST", "/settlements", wire, key);
           if (!r.ok) return r;
           const stl = isRecord(r.value.settlement) ? r.value.settlement : null;
           if (!stl || typeof stl.id !== "string") return fail("unavailable", "Bad SplitEco settlement response");

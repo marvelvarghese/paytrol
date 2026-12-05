@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Car, ChevronDown, ChevronLeft, EyeOff, MoreVertical, Plus, Share2, UserPlus, Wallet, X } from "lucide-react";
 import type { PaytrolBalancesResponse, PaytrolGroup, PaytrolProfile, PaytrolTrip } from "@saas/contracts/paytrol";
 import { Avatar } from "@/components/paytrol/Avatar";
+import { SkeletonBlock, SkeletonRows } from "@/components/paytrol/Skeleton";
+import { useRealtimeEvents } from "@/components/paytrol/NotificationsProvider";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { Money, money } from "@/components/paytrol/Money";
 import { PageDrawer, usePageDrawer } from "@/components/paytrol/PageDrawer";
@@ -43,6 +45,7 @@ export default function GroupPage() {
   const [busy, setBusy] = React.useState(false);
   const [toast, setToast] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
 
   React.useEffect(() => {
     setGroupId(new URLSearchParams(window.location.search).get("id"));
@@ -52,7 +55,10 @@ export default function GroupPage() {
     if (!token || !groupId) return;
     const cached = readPaytrolCache(token, "allGroups");
     const hit = cached?.groups.find((g) => g.id === groupId);
-    if (hit) setGroup(hit);
+    if (hit) {
+      setGroup(hit);
+      setLoaded(true);
+    }
     try {
       const [g, t, b, p] = await Promise.all([
         api.listAllGroups(),
@@ -67,12 +73,15 @@ export default function GroupPage() {
       if (p) setProfile(p);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load this group.");
+    } finally {
+      setLoaded(true);
     }
   }, [api, token, groupId]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
+  useRealtimeEvents(["trip.", "payment.", "group."], () => void load());
 
   const mySub = balances?.currentSub ?? profile?.splitecoSub ?? null;
   const currency = profile?.currency || "INR";
@@ -183,16 +192,16 @@ export default function GroupPage() {
             <div className="px-5 pb-4">
               <div className="pt-iri p-5">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="truncate text-xl font-bold">{group?.name ?? "…"}</h2>
+                  {group ? <h2 className="truncate text-xl font-bold">{group.name}</h2> : <SkeletonBlock className="h-6 w-36" />}
                   <div className="flex shrink-0 items-center -space-x-1.5">
                     {(group?.members ?? []).slice(0, 4).map((m) => (
-                      <Avatar key={m.userId} name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="xs" className="h-7 w-7 ring-2 ring-white ptdark:ring-slate-900" />
+                      <Avatar key={m.userId} name={m.displayName} seed={m.userId} src={m.avatarUrl ?? null} size="xs" className="h-7 w-7 ring-2 ring-white ptdark:ring-[#1c1c1f]" />
                     ))}
                   </div>
                 </div>
                 <span className="text-xs font-medium text-[var(--pt-mut)]">{mine < 0 ? "You owe" : "You get back"}</span>
                 <div className="pt-money mb-3 mt-0.5 text-[32px] leading-tight">
-                  <Money amount={Math.abs(mine)} currency={currency} />
+                  {loaded ? <Money amount={Math.abs(mine)} currency={currency} /> : <SkeletonBlock className="my-1 h-8 w-32" />}
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-200/60 pt-2.5 text-xs tabular-nums text-[var(--pt-mut)] ptdark:border-white/10">
                   <span>
@@ -233,7 +242,9 @@ export default function GroupPage() {
         }
       >
         {error && <p className="py-3 text-center text-sm text-[var(--pt-neg)]">{error}</p>}
-        {members.length === 0 ? (
+        {!loaded ? (
+          <SkeletonRows rows={4} label="Loading members" />
+        ) : members.length === 0 ? (
           <div className="pt-pop py-10 text-center">
             <p className="pt-display font-bold">Just you so far</p>
             <button type="button" onClick={() => { setError(null); setAdding(true); }} className="pt-btn pt-tint mt-3">

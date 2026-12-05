@@ -1,0 +1,18 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-10
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Polish and live notifications - black dark theme, compact Home, loaders, settle-up fixes, realtime + push like SplitEco
+  components:
+    - web-console-next
+    - projects-worker
+    - api-edge
+  acceptance:
+    - Dark theme is true black with visible cards; the camera tab button is subtle; Light/Dark/Auto control reflects what is on screen
+    - Home shows the person's name in one compact row with a vehicle chip; the camera fills its card
+    - Lists, totals and names show skeleton loaders until data arrives instead of jumping in
+    - Settle up maps Bank correctly, is idempotent on retry, and explains a SplitEco permission refusal
+    - Live notifications over a WebSocket, an inbox sheet, in-app reminders, and push with permission and per-type controls

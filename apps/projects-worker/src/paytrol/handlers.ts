@@ -34,6 +34,15 @@ import {
   type SplitecoGroup,
   type SplitecoSession,
 } from "./spliteco-client.js";
+import {
+  handleNotificationRoute,
+  isNotificationPath,
+  notifyMemberAdded,
+  notifyPayment,
+  notifyTrip,
+  publishToSubs,
+  type TripLike,
+} from "./notifications.js";
 
 let trackedGroupsTableEnsured = false;
 let vehiclesTableEnsured = false;
@@ -66,6 +75,8 @@ function mapSplitecoError(err: SplitecoError, requestId: string): Response {
       return errorResponse("spliteco_not_linked", err.message, 412, requestId);
     case "forbidden":
       return errorResponse("forbidden", err.message, 403, requestId);
+    case "scope":
+      return errorResponse("spliteco_scope", err.message, 403, requestId);
     case "not_found":
       return errorResponse("not_found", err.message, 404, requestId);
     case "invalid":
@@ -191,6 +202,34 @@ function rowToTrip(row: Record<string, unknown>, apiOrigin: string): PaytrolTrip
   };
 }
 
+/** The trip as the notifier needs it, from a paytrol_trips row. */
+function tripLikeFromRow(row: Record<string, unknown>): TripLike {
+  let participants: TripLike["participants"] = [];
+  try {
+    const raw = JSON.parse(String(row.participants_json ?? "[]")) as unknown;
+    if (Array.isArray(raw)) {
+      participants = raw.flatMap((p) =>
+        p && typeof p === "object" && typeof (p as { sub?: unknown }).sub === "string"
+          ? [{ sub: (p as { sub: string }).sub, shareAmount: Number((p as { shareAmount?: unknown }).shareAmount ?? 0) }]
+          : [],
+      );
+    }
+  } catch {
+    participants = [];
+  }
+  const groupId = typeof row.spliteco_group_id === "string" && row.spliteco_group_id ? row.spliteco_group_id : null;
+  return {
+    id: String(row.id),
+    name: typeof row.name === "string" && row.name ? row.name : null,
+    distanceKm: Number(row.distance_km ?? 0),
+    totalCost: Number(row.total_cost ?? 0),
+    currency: null,
+    groupId,
+    groupName: groupId && typeof row.spliteco_group_name === "string" ? row.spliteco_group_name : null,
+    participants,
+  };
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
@@ -279,7 +318,12 @@ export async function handlePaytrolRoute(
   requestId: string,
   actor: PaytrolActor | null,
   pathname: string,
-  deps?: { spliteco?: SplitecoSession; fetcher?: typeof fetch },
+  deps?: {
+    spliteco?: SplitecoSession;
+    fetcher?: typeof fetch;
+    /** ctx.waitUntil, so notifications/realtime run after the response. */
+    waitUntil?: (promise: Promise<unknown>) => void;
+  },
 ): Promise<Response> {
   // Retention cleanup uses CRON_SECRET rather than user session
   if (pathname === "/v1/paytrol/retention/cleanup") {
@@ -310,6 +354,27 @@ export async function handlePaytrolRoute(
   const db = env.PLATFORM_DB;
   const spliteco = deps?.spliteco ?? createSpliteco(env, requestId, deps?.fetcher).as(actor.userId);
   const publicApiBase = request.headers.get("x-public-origin")?.replace(/\/+$/, "") || "";
+
+  // Side effects after a successful write (notifications, push, realtime):
+  // never fail the main request. With ctx.waitUntil they run after the
+  // response; without it (tests) they are awaited but still swallowed.
+  const afterWrite = async (label: string, work: () => Promise<unknown>): Promise<void> => {
+    const run = (async () => {
+      try {
+        await work();
+      } catch (err) {
+        console.warn(`paytrol: ${label} failed`, err);
+      }
+    })();
+    if (deps?.waitUntil) deps.waitUntil(run);
+    else await run;
+  };
+  const notifyActor = { userId: actor.userId, displayName: actor.displayName };
+
+  // ── Notifications, push, reminders (TSK-10) ──────────────────
+  if (isNotificationPath(pathname)) {
+    return handleNotificationRoute(request, env, db, pathname, notifyActor, spliteco, requestId);
+  }
 
   // ── Profile ──────────────────────────────────────────────────
   if (pathname === "/v1/paytrol/profile") {
@@ -492,7 +557,11 @@ export async function handlePaytrolRoute(
       if (!name) return errorResponse("validation_failed", "Group name is required", 400, requestId);
       const res = await spliteco.renameGroup(groupId, name);
       if (!res.ok) return mapSplitecoError(res.error, requestId);
-      return successResponse({ group: mapGroup(res.value) }, requestId, 200);
+      const renamed = res.value;
+      await afterWrite("group realtime", () =>
+        publishToSubs(env, db, renamed.members.map((m) => m.userId), actor.userId, { type: "group.changed", groupId, id: groupId }),
+      );
+      return successResponse({ group: mapGroup(renamed) }, requestId, 200);
     }
     return errorResponse("unsupported", "Method not allowed", 405, requestId);
   }
@@ -519,7 +588,21 @@ export async function handlePaytrolRoute(
       ...(userId ? { userId } : {}),
     });
     if (!res.ok) return mapSplitecoError(res.error, requestId);
-    return successResponse({ group: mapGroup(res.value) }, requestId, 200);
+    const updatedGroup = res.value;
+    await afterWrite("member added notify", async () => {
+      const added = updatedGroup.members.filter(
+        (m) => !m.userId.startsWith("frn_") && ((userId && m.userId === userId) || (email && m.email?.toLowerCase() === email)),
+      );
+      await Promise.all([
+        notifyMemberAdded(env, db, { id: updatedGroup.id, name: updatedGroup.name }, added.map((m) => m.userId), notifyActor),
+        publishToSubs(env, db, updatedGroup.members.map((m) => m.userId), actor.userId, {
+          type: "group.changed",
+          groupId: updatedGroup.id,
+          id: updatedGroup.id,
+        }),
+      ]);
+    });
+    return successResponse({ group: mapGroup(updatedGroup) }, requestId, 200);
   }
 
   const removeMemberMatch = /^\/v1\/paytrol\/groups\/([^/]+)\/members\/([^/]+)$/.exec(pathname);
@@ -529,7 +612,15 @@ export async function handlePaytrolRoute(
     const memberSub = decodeURIComponent(removeMemberMatch[2]!);
     const res = await spliteco.removeMember(groupId, memberSub);
     if (!res.ok) return mapSplitecoError(res.error, requestId);
-    return successResponse({ group: mapGroup(res.value) }, requestId, 200);
+    const afterRemove = res.value;
+    await afterWrite("group realtime", () =>
+      publishToSubs(env, db, [...afterRemove.members.map((m) => m.userId), memberSub], actor.userId, {
+        type: "group.changed",
+        groupId,
+        id: groupId,
+      }),
+    );
+    return successResponse({ group: mapGroup(afterRemove) }, requestId, 200);
   }
 
   // ── Vehicles (multi-vehicle including Electric / EV) ─────────
@@ -705,6 +796,7 @@ export async function handlePaytrolRoute(
       currency?: unknown;
       paymentMethod?: unknown;
       note?: unknown;
+      idempotencyKey?: unknown;
     };
     try {
       body = (await request.json()) as typeof body;
@@ -737,12 +829,51 @@ export async function handlePaytrolRoute(
         ? body.note.trim().slice(0, 140)
         : "Settled via Paytrol";
 
+    // A client key (one per settle-up attempt, reused on retry) makes SplitEco
+    // answer a retry with the same payment instead of recording it twice.
+    const clientKey =
+      typeof body.idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(body.idempotencyKey.trim())
+        ? body.idempotencyKey.trim()
+        : null;
+    if (body.idempotencyKey !== undefined && body.idempotencyKey !== null && !clientKey) {
+      return errorResponse("validation_failed", "idempotencyKey must be 8–128 letters, digits, - or _.", 400, requestId);
+    }
+
     const id = randomId("pst");
     const stlRes = await spliteco.createSettlement(
       { groupId, fromUserId, toUserId, currency, amountCents, paymentMethod, note },
-      `paytrol-stl-${id}`,
+      clientKey ? `paytrol-stl-${actor.userId}-${clientKey}` : `paytrol-stl-${id}`,
     );
-    if (!stlRes.ok) return mapSplitecoError(stlRes.error, requestId);
+    if (!stlRes.ok) {
+      if (stlRes.error.kind === "scope") {
+        return errorResponse("spliteco_scope", "SplitEco hasn't allowed Paytrol to record payments yet.", 403, requestId);
+      }
+      return mapSplitecoError(stlRes.error, requestId);
+    }
+
+    // Retry of a payment we already stored: answer with it, don't store twice.
+    if (clientKey) {
+      const prior = await db
+        .prepare("SELECT * FROM paytrol_settlements WHERE user_id = ? AND spliteco_settlement_id = ? LIMIT 1")
+        .bind(actor.userId, stlRes.value.id)
+        .first<Record<string, unknown>>();
+      if (prior) {
+        const replay: PaytrolSettlement = {
+          id: String(prior.id),
+          groupId: typeof prior.spliteco_group_id === "string" && prior.spliteco_group_id ? prior.spliteco_group_id : null,
+          fromUserId: String(prior.from_user_id),
+          toUserId: String(prior.to_user_id),
+          currency: String(prior.currency),
+          amountCents: Number(prior.amount_cents),
+          paymentMethod: (prior.payment_method === "cash" || prior.payment_method === "bank_transfer"
+            ? prior.payment_method
+            : "upi") as SettlementMethod,
+          note: typeof prior.note === "string" ? prior.note : null,
+          settledAt: String(prior.settled_at),
+        };
+        return successResponse({ settlement: replay }, requestId, 200);
+      }
+    }
 
     const settledAt = stlRes.value.settledAt || new Date().toISOString();
     await db
@@ -777,6 +908,14 @@ export async function handlePaytrolRoute(
       note,
       settledAt,
     };
+    await afterWrite("payment notify", async () => {
+      const actorSub = await spliteco.resolveSub();
+      const payment = { id: stlRes.value.id, groupId, fromUserId, toUserId, currency, amountCents };
+      await Promise.all([
+        notifyPayment(env, db, payment, notifyActor, actorSub),
+        publishToSubs(env, db, [fromUserId, toUserId], actor.userId, { type: "payment.added", groupId, id }),
+      ]);
+    });
     return successResponse({ settlement }, requestId, 201);
   }
 
@@ -1285,6 +1424,22 @@ export async function handlePaytrolRoute(
       }
 
       const saved = await db.prepare("SELECT * FROM paytrol_trips WHERE id = ?").bind(tripId).first<Record<string, unknown>>();
+      const tripLike: TripLike = {
+        id: tripId,
+        name,
+        distanceKm,
+        totalCost,
+        currency,
+        groupId,
+        groupName: groupId ? groupName : null,
+        participants,
+      };
+      await afterWrite("trip added notify", () =>
+        Promise.all([
+          notifyTrip(env, db, "trip_added", tripLike, notifyActor),
+          publishToSubs(env, db, participants.map((p) => p.sub), actor.userId, { type: "trip.added", groupId, id: tripId }),
+        ]),
+      );
       return successResponse({ trip: rowToTrip(saved!, publicApiBase) }, requestId, 201);
     }
 
@@ -1312,6 +1467,17 @@ export async function handlePaytrolRoute(
         await db.prepare("DELETE FROM paytrol_photos WHERE id = ?").bind(existing.photo_id).run();
       }
       await db.prepare("DELETE FROM paytrol_trips WHERE id = ?").bind(tripId).run();
+      const deletedTrip = tripLikeFromRow(existing);
+      await afterWrite("trip deleted notify", () =>
+        Promise.all([
+          notifyTrip(env, db, "trip_deleted", deletedTrip, notifyActor),
+          publishToSubs(env, db, deletedTrip.participants.map((p) => p.sub), actor.userId, {
+            type: "trip.deleted",
+            groupId: deletedTrip.groupId,
+            id: tripId,
+          }),
+        ]),
+      );
       return successResponse({ id: tripId }, requestId, 200);
     }
 
@@ -1497,6 +1663,21 @@ export async function handlePaytrolRoute(
         .run();
 
       const updated = await db.prepare("SELECT * FROM paytrol_trips WHERE id = ?").bind(tripId).first<Record<string, unknown>>();
+      if (updated) {
+        const before = tripLikeFromRow(existing);
+        const after = tripLikeFromRow(updated);
+        const removed = before.participants.map((p) => p.sub).filter((s) => !after.participants.some((p) => p.sub === s));
+        await afterWrite("trip updated notify", () =>
+          Promise.all([
+            notifyTrip(env, db, "trip_updated", after, notifyActor, removed),
+            publishToSubs(env, db, [...after.participants.map((p) => p.sub), ...removed], actor.userId, {
+              type: "trip.updated",
+              groupId: after.groupId,
+              id: tripId,
+            }),
+          ]),
+        );
+      }
       return successResponse({ trip: rowToTrip(updated!, publicApiBase) }, requestId, 200);
     }
 

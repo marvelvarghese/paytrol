@@ -38,13 +38,25 @@ const ORG_PROJECT_ID_RE = /^\/v1\/organizations\/([^/]+)\/projects\/([^/]+)$/;
 const ORG_PROJECT_ENVIRONMENTS_RE = /^\/v1\/organizations\/([^/]+)\/projects\/([^/]+)\/environments$/;
 const ORG_PROJECT_ENVIRONMENT_ID_RE = /^\/v1\/organizations\/([^/]+)\/projects\/([^/]+)\/environments\/([^/]+)$/;
 
-export async function route(request: Request, env: Env): Promise<Response> {
+export async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const requestId = resolveRequestId(request);
 
   try {
     if (url.pathname === "/health" && request.method === "GET") {
       return handleHealth(env, requestId);
+    }
+
+    // Realtime: a Paytrol user's live channel (WebSocket), forwarded by
+    // api-edge after it authenticated the socket (TSK-10).
+    if (url.pathname === "/v1/realtime") {
+      const actor = resolveActor(request);
+      if (!actor || actor.subjectType !== "user") {
+        return errorResponse("unauthenticated", "Authentication required", 401, requestId);
+      }
+      if (!env.REALTIME_HUB) return errorResponse("internal_error", "Realtime unavailable", 503, requestId);
+      const hub = env.REALTIME_HUB.get(env.REALTIME_HUB.idFromName(actor.subjectId));
+      return hub.fetch(request);
     }
 
     if (url.pathname.startsWith("/v1/paytrol/")) {
@@ -57,6 +69,7 @@ export async function route(request: Request, env: Env): Promise<Response> {
         requestId,
         actor ? { userId: actor.subjectId, email, displayName } : null,
         url.pathname,
+        ctx ? { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p) } : undefined,
       );
     }
 

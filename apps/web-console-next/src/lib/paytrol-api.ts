@@ -5,10 +5,15 @@ import type {
   PaytrolBalancesResponse,
   PaytrolExtractionResult,
   PaytrolGroup,
+  PaytrolNotificationPreferences,
+  PaytrolNotificationsPage,
   PaytrolProfile,
+  PaytrolPushSubscriptionInput,
   PaytrolSettlement,
   PaytrolTrip,
   PaytrolVehicle,
+  SendPaytrolReminderRequest,
+  SendPaytrolReminderResponse,
   SettlementMethod,
   SplitMode,
 } from "@saas/contracts/paytrol";
@@ -189,11 +194,59 @@ export function createPaytrolApi(baseUrl: string, token: string | null) {
       currency: string;
       paymentMethod: SettlementMethod;
       note?: string;
+      /**
+       * One per settle-up attempt; reuse it when retrying the same payment so
+       * SplitEco never records it twice (e.g. `crypto.randomUUID()` made when
+       * the sheet opens).
+       */
+      idempotencyKey?: string;
     }) =>
       request<{ settlement: PaytrolSettlement }>("/v1/paytrol/settlements", {
         method: "POST",
         body: JSON.stringify(body),
       }).then((d) => d.settlement),
+
+    // ── Notifications (TSK-10) ──
+    listNotifications: (opts: { limit?: number; cursor?: string | null } = {}) => {
+      const qs = new URLSearchParams();
+      if (opts.limit) qs.set("limit", String(opts.limit));
+      if (opts.cursor) qs.set("cursor", opts.cursor);
+      const tail = qs.toString();
+      return request<PaytrolNotificationsPage>(`/v1/paytrol/notifications${tail ? `?${tail}` : ""}`);
+    },
+    markNotificationsRead: (target: { ids: string[] } | { all: true }) =>
+      request<{ unreadCount: number }>("/v1/paytrol/notifications/read", {
+        method: "POST",
+        body: JSON.stringify(target),
+      }),
+    getNotificationPreferences: () =>
+      request<{ preferences: PaytrolNotificationPreferences }>("/v1/paytrol/notification-preferences").then(
+        (d) => d.preferences,
+      ),
+    updateNotificationPreferences: (patch: Partial<PaytrolNotificationPreferences>) =>
+      request<{ preferences: PaytrolNotificationPreferences }>("/v1/paytrol/notification-preferences", {
+        method: "PUT",
+        body: JSON.stringify({ preferences: patch }),
+      }).then((d) => d.preferences),
+    /** Throws PaytrolApiError 503 `push_unavailable` when the server has no VAPID key. */
+    getPushKey: () => request<{ publicKey: string }>("/v1/paytrol/push/key").then((d) => d.publicKey),
+    savePushSubscription: (sub: PaytrolPushSubscriptionInput) =>
+      request<{ subscribed: boolean }>("/v1/paytrol/push/subscriptions", {
+        method: "POST",
+        body: JSON.stringify(sub),
+      }),
+    deletePushSubscription: (endpoint: string) =>
+      request<{ subscribed: boolean }>("/v1/paytrol/push/subscriptions", {
+        method: "DELETE",
+        body: JSON.stringify({ endpoint }),
+      }),
+    sendTestPush: () => request<{ sent: number }>("/v1/paytrol/push/test", { method: "POST" }),
+    /** `toUserId` is the SplitEco sub. 429 `rate_limited` when reminded in the last hour. */
+    sendReminder: (body: SendPaytrolReminderRequest) =>
+      request<SendPaytrolReminderResponse>("/v1/paytrol/reminders", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
 
     extractDashboard: (file: File) => {
       const form = new FormData();
