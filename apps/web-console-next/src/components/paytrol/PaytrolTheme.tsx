@@ -45,16 +45,13 @@ export function usePaytrolTheme() {
   const [theme, setTheme] = React.useState<Theme>({ mode: "light", dark: false });
   React.useEffect(() => setTheme(current()), []);
 
-  // In "system" mode, follow the phone when it switches.
+  // In "system" mode THEME_BOOT repaints on every screen when the phone
+  // switches; this only keeps the Profile label in step.
   React.useEffect(() => {
     if (theme.mode !== "system") return;
     const mq = media();
     if (!mq) return;
-    const onChange = () => {
-      const t = { mode: "system" as const, dark: mq.matches };
-      applyTheme(t);
-      setTheme(t);
-    };
+    const onChange = () => setTheme({ mode: "system", dark: mq.matches });
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [theme.mode]);

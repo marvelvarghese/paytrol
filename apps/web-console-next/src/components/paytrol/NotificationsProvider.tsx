@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { PaytrolNotification } from "@saas/contracts/paytrol";
+import { usePathname } from "next/navigation";
 import { useSession } from "@/lib/session";
 import { createPaytrolApi } from "@/lib/paytrol-api";
 import { resyncPush } from "@/lib/paytrol-push";
@@ -14,6 +15,9 @@ import { useRealtime, type RealtimeMessage, type RealtimeStatus } from "@/lib/pa
  * events (reload trips on `trip.*`, balances on `payment.added`, groups on
  * `group.changed`).
  */
+/** Paytrol's own screens (the rest of this Next app is the console). */
+const PAYTROL_ROUTES = ["/home", "/history", "/friends", "/group", "/balances", "/profile", "/setup"];
+
 export interface NotificationsContextValue {
   /** Live channel state: "connecting" | "live" | "offline". */
   status: RealtimeStatus;
@@ -61,7 +65,14 @@ export function NotificationsProvider({
   /** Called for each notification that arrives while the app is open (e.g. show a toast). */
   onNewNotification?: (notification: PaytrolNotification) => void;
 }) {
-  const { target, token } = useSession();
+  const { target, token: sessionToken } = useSession();
+  // Only the Paytrol app connects: the console's other pages share this
+  // provider tree but must not open a socket, load the inbox or touch push.
+  const pathname = usePathname() ?? "";
+  const onPaytrol = PAYTROL_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));
+  const token = onPaytrol ? sessionToken : null;
+  const tokenRef = React.useRef(token);
+  tokenRef.current = token;
   const api = React.useMemo(() => createPaytrolApi(target.url, token), [target.url, token]);
 
   const [notifications, setNotifications] = React.useState<PaytrolNotification[]>([]);
@@ -81,7 +92,9 @@ export function NotificationsProvider({
     if (!token) return;
     setLoading(true);
     try {
+      const asked = token;
       const page = await api.listNotifications({ limit: PAGE });
+      if (tokenRef.current !== asked) return; // signed out or switched account meanwhile
       const fresh = primed.current ? page.notifications.filter((n) => !knownIds.current.has(n.id) && !n.readAt) : [];
       for (const n of page.notifications) knownIds.current.add(n.id);
       primed.current = true;
@@ -110,7 +123,9 @@ export function NotificationsProvider({
     if (!token || !cursor) return;
     setLoading(true);
     try {
+      const asked = token;
       const page = await api.listNotifications({ limit: PAGE, cursor });
+      if (tokenRef.current !== asked) return;
       for (const n of page.notifications) knownIds.current.add(n.id);
       setNotifications((prev) => {
         const have = new Set(prev.map((n) => n.id));

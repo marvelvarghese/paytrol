@@ -210,5 +210,14 @@ export const manifest: MigrationManifest = {
       description:
         "Paytrol notifications (TSK-10): paytrol_notifications inbox (90-day), paytrol_notification_preferences, and paytrol_push_subscriptions for Web Push",
     },
+    {
+      id: "230_paytrol_settlement_once",
+      context: "projects",
+      path: "230_paytrol_settlement_once/up.sql",
+      checksum:
+        "32bfdf301cccaf77fed58fb20f851270f190284f5cdd6590ba591c66ae56ec36",
+      description:
+        "Paytrol settlements (TSK-10): unique (user_id, spliteco_settlement_id) so a retried settle-up is stored once",
+    },
   ],
 };

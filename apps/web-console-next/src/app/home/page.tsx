@@ -99,7 +99,11 @@ export default function HomePage() {
       if (err instanceof PaytrolApiError && err.status === 401) {
         setToken(null);
         router.replace("/");
+        return;
       }
+      // Offline or a server hiccup: stop the skeleton and say so.
+      setLoaded(true);
+      setToast("Couldn't load your trips. Check your connection.");
     }
   }, [api, token, router, setToken]);
 

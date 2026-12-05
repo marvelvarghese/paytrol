@@ -43,7 +43,7 @@ export class RealtimeHub extends DurableObject<Env> {
     const open = this.ctx.getWebSockets();
     for (const old of open.slice(0, Math.max(0, open.length - (MAX_SOCKETS - 1)))) {
       try {
-        old.close(4000, "Too many open apps");
+        old.close(4409, "Too many open apps");
       } catch {
         /* already closing */
       }

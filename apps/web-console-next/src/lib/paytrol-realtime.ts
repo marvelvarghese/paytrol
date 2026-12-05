@@ -18,18 +18,25 @@ export type RealtimeMessage = PaytrolRealtimeEvent;
 const HEARTBEAT_MS = 25_000;
 const SEQ_KEY = "paytrol.rtSeq";
 
+/** Per session, so a different account in the same tab never resumes another's events. */
+function seqKey(token: string): string {
+  let h = 0;
+  for (let i = 0; i < token.length; i++) h = (Math.imul(31, h) + token.charCodeAt(i)) | 0;
+  return `${SEQ_KEY}.${(h >>> 0).toString(36)}`;
+}
+
 /** The last event this app has seen, so a reconnect asks only for what it missed (RT-4). */
-function readSeq(): number | null {
+function readSeq(token: string): number | null {
   try {
-    const v = window.sessionStorage.getItem(SEQ_KEY);
+    const v = window.sessionStorage.getItem(seqKey(token));
     return v === null ? null : Number(v);
   } catch {
     return null;
   }
 }
-function writeSeq(seq: number): void {
+function writeSeq(token: string, seq: number): void {
   try {
-    window.sessionStorage.setItem(SEQ_KEY, String(seq));
+    window.sessionStorage.setItem(seqKey(token), String(seq));
   } catch {
     /* memory only */
   }
@@ -57,11 +64,11 @@ export function useRealtime(
     let retry: number | undefined;
     let beat: number | undefined;
     let stopped = false;
-    let lastSeq = readSeq();
+    let lastSeq = readSeq(token);
     const seen = (seq: number) => {
       if (lastSeq === null || seq > lastSeq) {
         lastSeq = seq;
-        writeSeq(seq);
+        writeSeq(token, seq);
       }
     };
 
@@ -106,13 +113,13 @@ export function useRealtime(
           if (lastSeq !== null && typeof m.seq === "number" && m.seq > lastSeq) ws?.send(JSON.stringify({ resume: lastSeq }));
           else if (typeof m.seq === "number" && (lastSeq === null || m.seq < lastSeq)) {
             lastSeq = m.seq;
-            writeSeq(m.seq);
+            writeSeq(token, m.seq);
           }
           return;
         }
         if (m.type === "reset" && typeof m.seq === "number") {
           lastSeq = m.seq;
-          writeSeq(m.seq);
+          writeSeq(token, m.seq);
         } else if (typeof m.seq === "number") {
           if (lastSeq !== null && m.seq <= lastSeq) return; // already handled
           seen(m.seq);
@@ -123,9 +130,12 @@ export function useRealtime(
         window.clearInterval(beat);
         ws = null;
         if (stopped) return;
-        // 4401/4403: the edge refused this session; don't hammer it. The
-        // channel retries when the app comes back into view or online.
-        if (e.code === 4401 || e.code === 4403) {
+        // 4401/4403: the edge refused this session; 4409: too many open apps
+        // (a newer one took this slot). Don't reconnect on our own — that
+        // would hammer the edge or evict another tab. The channel retries
+        // when the app comes back into view or online. 45xx (try later)
+        // falls through to the backoff below.
+        if (e.code === 4401 || e.code === 4403 || e.code === 4409) {
           setStatus("offline");
           return;
         }

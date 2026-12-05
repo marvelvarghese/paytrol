@@ -8,6 +8,7 @@ import { Avatar } from "@/components/paytrol/Avatar";
 import { MobileShell } from "@/components/paytrol/MobileShell";
 import { usePaytrolTheme } from "@/components/paytrol/PaytrolTheme";
 import { NotificationSettings } from "@/components/paytrol/NotificationSettings";
+import { disablePush } from "@/lib/paytrol-push";
 import { Sheet } from "@/components/paytrol/Sheet";
 import { Toast } from "@/components/paytrol/Toast";
 import { createPaytrolApi, currencySymbol } from "@/lib/paytrol-api";
@@ -192,7 +193,13 @@ export default function ProfilePage() {
     }
   };
 
-  const signOut = () => {
+  const [signingOut, setSigningOut] = React.useState(false);
+  const signOut = async () => {
+    setSigningOut(true);
+    // Stop this phone getting the account's pushes once signed out (a shared
+    // phone would otherwise keep showing names and amounts). Bounded, so a
+    // slow network never traps the person signed in.
+    await Promise.race([disablePush(api).catch(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
     clearPaytrolCache(token);
     setToken(null);
     router.replace("/");
@@ -402,8 +409,8 @@ export default function ProfilePage() {
         )}
       </section>
 
-      <button type="button" onClick={signOut} className="pt-btn mt-3 mb-2 h-12 w-full text-sm text-[var(--pt-neg)]">
-        <LogOut className="h-4 w-4" /> Sign out
+      <button type="button" disabled={signingOut} onClick={() => void signOut()} className="pt-btn mt-3 mb-2 h-12 w-full text-sm text-[var(--pt-neg)] disabled:opacity-60">
+        <LogOut className="h-4 w-4" /> {signingOut ? "Signing out…" : "Sign out"}
       </button>
 
       <Sheet open={addingVehicle} onClose={() => setAddingVehicle(false)} title="Add vehicle">

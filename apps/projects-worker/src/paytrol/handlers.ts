@@ -663,6 +663,12 @@ export async function handlePaytrolRoute(
         )`,
       )
       .run();
+    await db
+      .prepare(
+        `CREATE UNIQUE INDEX IF NOT EXISTS paytrol_settlements_once
+         ON paytrol_settlements (user_id, spliteco_settlement_id) WHERE spliteco_settlement_id IS NOT NULL`,
+      )
+      .run();
     settlementsTableEnsured = true;
   };
 
@@ -832,11 +838,11 @@ export async function handlePaytrolRoute(
     // A client key (one per settle-up attempt, reused on retry) makes SplitEco
     // answer a retry with the same payment instead of recording it twice.
     const clientKey =
-      typeof body.idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(body.idempotencyKey.trim())
+      typeof body.idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.idempotencyKey.trim())
         ? body.idempotencyKey.trim()
         : null;
     if (body.idempotencyKey !== undefined && body.idempotencyKey !== null && !clientKey) {
-      return errorResponse("validation_failed", "idempotencyKey must be 8–128 letters, digits, - or _.", 400, requestId);
+      return errorResponse("validation_failed", "idempotencyKey must be 8–64 letters, digits, - or _.", 400, requestId);
     }
 
     const id = randomId("pst");
@@ -851,34 +857,39 @@ export async function handlePaytrolRoute(
       return mapSplitecoError(stlRes.error, requestId);
     }
 
-    // Retry of a payment we already stored: answer with it, don't store twice.
-    if (clientKey) {
+    // A retry of a payment already stored (same SplitEco payment id): answer
+    // with the stored row and don't notify again. The unique index makes this
+    // hold even when two retries race.
+    const storedReplay = async (): Promise<Response | null> => {
       const prior = await db
         .prepare("SELECT * FROM paytrol_settlements WHERE user_id = ? AND spliteco_settlement_id = ? LIMIT 1")
         .bind(actor.userId, stlRes.value.id)
         .first<Record<string, unknown>>();
-      if (prior) {
-        const replay: PaytrolSettlement = {
-          id: String(prior.id),
-          groupId: typeof prior.spliteco_group_id === "string" && prior.spliteco_group_id ? prior.spliteco_group_id : null,
-          fromUserId: String(prior.from_user_id),
-          toUserId: String(prior.to_user_id),
-          currency: String(prior.currency),
-          amountCents: Number(prior.amount_cents),
-          paymentMethod: (prior.payment_method === "cash" || prior.payment_method === "bank_transfer"
-            ? prior.payment_method
-            : "upi") as SettlementMethod,
-          note: typeof prior.note === "string" ? prior.note : null,
-          settledAt: String(prior.settled_at),
-        };
-        return successResponse({ settlement: replay }, requestId, 200);
-      }
+      if (!prior) return null;
+      const replay: PaytrolSettlement = {
+        id: String(prior.id),
+        groupId: typeof prior.spliteco_group_id === "string" && prior.spliteco_group_id ? prior.spliteco_group_id : null,
+        fromUserId: String(prior.from_user_id),
+        toUserId: String(prior.to_user_id),
+        currency: String(prior.currency),
+        amountCents: Number(prior.amount_cents),
+        paymentMethod: (prior.payment_method === "cash" || prior.payment_method === "bank_transfer"
+          ? prior.payment_method
+          : "upi") as SettlementMethod,
+        note: typeof prior.note === "string" ? prior.note : null,
+        settledAt: String(prior.settled_at),
+      };
+      return successResponse({ settlement: replay }, requestId, 200);
+    };
+    if (clientKey) {
+      const replayed = await storedReplay();
+      if (replayed) return replayed;
     }
 
     const settledAt = stlRes.value.settledAt || new Date().toISOString();
-    await db
+    const inserted = await db
       .prepare(
-        `INSERT INTO paytrol_settlements
+        `INSERT OR IGNORE INTO paytrol_settlements
          (id, user_id, spliteco_group_id, spliteco_settlement_id, from_user_id, to_user_id, currency, amount_cents, payment_method, note, settled_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
@@ -896,6 +907,10 @@ export async function handlePaytrolRoute(
         settledAt,
       )
       .run();
+    if (Number(inserted.meta?.changes ?? 1) === 0) {
+      const replayed = await storedReplay();
+      if (replayed) return replayed;
+    }
 
     const settlement: PaytrolSettlement = {
       id,
@@ -1434,10 +1449,13 @@ export async function handlePaytrolRoute(
         groupName: groupId ? groupName : null,
         participants,
       };
+      // Only tell people the creator actually shares a group with: a direct
+      // trip can name any rider, and a stranger must not get pushes from it.
+      const known = participants.filter((p) => memberMap.has(p.sub));
       await afterWrite("trip added notify", () =>
         Promise.all([
-          notifyTrip(env, db, "trip_added", tripLike, notifyActor),
-          publishToSubs(env, db, participants.map((p) => p.sub), actor.userId, { type: "trip.added", groupId, id: tripId }),
+          notifyTrip(env, db, "trip_added", { ...tripLike, participants: known }, notifyActor),
+          publishToSubs(env, db, known.map((p) => p.sub), actor.userId, { type: "trip.added", groupId, id: tripId }),
         ]),
       );
       return successResponse({ trip: rowToTrip(saved!, publicApiBase) }, requestId, 201);
@@ -1666,7 +1684,11 @@ export async function handlePaytrolRoute(
       if (updated) {
         const before = tripLikeFromRow(existing);
         const after = tripLikeFromRow(updated);
-        const removed = before.participants.map((p) => p.sub).filter((s) => !after.participants.some((p) => p.sub === s));
+        // As on create: only people the editor shares a group with hear about it.
+        after.participants = after.participants.filter((p) => memberMap.has(p.sub));
+        const removed = before.participants
+          .map((p) => p.sub)
+          .filter((s) => memberMap.has(s) && !after.participants.some((p) => p.sub === s));
         await afterWrite("trip updated notify", () =>
           Promise.all([
             notifyTrip(env, db, "trip_updated", after, notifyActor, removed),
