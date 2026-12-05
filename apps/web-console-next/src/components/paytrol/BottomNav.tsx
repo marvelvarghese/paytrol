@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Camera, User, Users, Wallet, Waypoints } from "lucide-react";
+import { User, Users, Wallet, Waypoints } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { requestCameraStart, requestCapture, useCameraState } from "@/lib/scan-events";
 
@@ -51,43 +51,72 @@ export function BottomNav() {
     );
   };
 
+  const label = reading ? "Reading…" : onHome ? (camera === "live" ? "Capture" : "Camera") : "Scan";
+
   return (
-    <nav className="relative z-30 shrink-0 border-t border-[var(--pt-line)] bg-[var(--pt-nav)] px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
-      <div className="grid grid-cols-5 items-center">
+    <nav className="relative z-30 shrink-0 bg-[var(--pt-nav)] px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
+      {/* The bar's top edge, with a soft hill in the middle that holds the camera. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-[21px] flex h-[22px] items-end">
+        <div className="h-px flex-1 bg-[var(--pt-line)]" />
+        <svg width="112" height="22" viewBox="0 0 112 22" className="block shrink-0">
+          <path d="M0 21.5 C26 21.5 32 4 56 4 C80 4 86 21.5 112 21.5 V22 H0 Z" fill="var(--pt-nav)" />
+          <path d="M0 21.5 C26 21.5 32 4 56 4 C80 4 86 21.5 112 21.5" fill="none" stroke="var(--pt-line)" strokeWidth="1" />
+        </svg>
+        <div className="h-px flex-1 bg-[var(--pt-line)]" />
+      </div>
+
+      <div className="grid grid-cols-5 items-start">
         {LEFT.map(renderTab)}
 
-        <div className="flex flex-col items-center justify-center py-1">
-          <Link
-            href="/home"
-            aria-label={reading ? "Reading the trip meter" : onHome && camera === "live" ? "Capture the trip meter" : "Capture trip meter"}
-            aria-current={onHome ? "page" : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              if (reading) return;
-              if (!onHome) {
-                requestCameraStart();
-                router.push("/home");
-              } else if (camera === "live") {
-                requestCapture();
-              } else {
-                requestCameraStart();
-              }
-            }}
+        <Link
+          href="/home"
+          aria-label={reading ? "Reading the trip meter" : onHome && camera === "live" ? "Capture the trip meter" : "Scan the trip meter"}
+          aria-current={onHome ? "page" : undefined}
+          onClick={(e) => {
+            e.preventDefault();
+            if (reading) return;
+            if (!onHome) {
+              requestCameraStart();
+              router.push("/home");
+            } else if (camera === "live") {
+              requestCapture();
+            } else {
+              requestCameraStart();
+            }
+          }}
+          className={cn(
+            "pt-press -mt-5 flex flex-col items-center gap-1.5 touch-manipulation",
+            onHome ? "text-[var(--pt-ink)]" : "text-[var(--pt-faint)]",
+          )}
+        >
+          <span
             className={cn(
-              "pt-press flex h-11 w-11 items-center justify-center rounded-[14px] touch-manipulation transition-colors",
-              onHome ? "bg-[var(--pt-soft)] text-[var(--pt-ink)] ring-1 ring-[var(--pt-line)]" : "text-[var(--pt-faint)]",
+              "relative flex h-11 w-11 items-center justify-center rounded-full transition-colors",
+              onHome && camera === "live" && !reading && "bg-[var(--pt-soft)]",
             )}
           >
             {reading ? (
-              <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-current/30 border-t-current" />
-            ) : (
-              <Camera className="h-5 w-5" strokeWidth={onHome ? 2.1 : 1.9} />
-            )}
-          </Link>
-        </div>
+              <span className="absolute inset-[2px] animate-spin rounded-full border-[1.5px] border-[var(--pt-line)] border-t-[var(--pt-ink)]" />
+            ) : null}
+            <ThinCamera />
+          </span>
+          <span className="text-[11px] font-semibold">{label}</span>
+        </Link>
 
         {RIGHT.map(renderTab)}
       </div>
     </nav>
+  );
+}
+
+/** A fine-line camera: body, lens and a tiny flash dot. Quieter than the stock icon. */
+function ThinCamera() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="7" width="18" height="13" rx="3.5" />
+      <path d="M8.5 7l1.1-2a1 1 0 0 1 .9-.5h2.9a1 1 0 0 1 .9.5L15.5 7" />
+      <circle cx="12" cy="13.5" r="3.5" />
+      <circle cx="17.6" cy="10.2" r=".5" fill="currentColor" />
+    </svg>
   );
 }

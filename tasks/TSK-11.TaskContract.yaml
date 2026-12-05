@@ -1,0 +1,15 @@
+apiVersion: orun.dev/v1alpha1
+kind: TaskContract
+metadata:
+  name: TSK-11
+spec:
+  epic: paytrol-mobile-fuel-splitter
+  milestone: M4
+  summary: Bottom bar camera - a soft hill in the bar holding a fine-line camera icon, chosen from the navbar design canvas
+  components:
+    - web-console-next
+  acceptance:
+    - The bottom bar rises in a soft hill in the middle; the hill matches the bar in light and dark
+    - The camera is a fine-line outline icon with no filled button; grey on other tabs, dark on Home
+    - The centre shows Scan, Camera, Capture or Reading under the icon, a soft circle while live and a thin spinning ring while reading
+    - Tapping it still opens the camera, captures when live and does nothing while reading
