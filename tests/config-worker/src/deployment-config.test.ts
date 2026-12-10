@@ -257,8 +257,13 @@ describe("every wrangler service binding is a declared dependsOn edge", () => {
       const declared = new Set(
         [...componentYaml.matchAll(/component: ([a-z-]+)/g)].map((m) => m[1]),
       );
+      // A binding to another repo's Worker (SplitEco's edge) is not a
+      // component here, so it cannot be a dependsOn edge.
       const missing = [...bound].filter(
-        (b) => !declared.has(b) && !ACKNOWLEDGED_BINDING_CYCLES.has(`${app} -> ${b}`),
+        (b) =>
+          fs.existsSync(path.join(appsDir, b)) &&
+          !declared.has(b) &&
+          !ACKNOWLEDGED_BINDING_CYCLES.has(`${app} -> ${b}`),
       );
       expect(missing).toEqual([]);
     });

@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: PT-10
+spec:
+  goal: The identity worker is internal like the rest of the fleet, so nobody can reach its routes without the edge.
+  affects:
+    - default/paytrol/identity-worker
+    - default/paytrol/projects-worker
+    - default/paytrol/config-worker-tests
+    - apps/identity-worker/wrangler.template.jsonc
+    - apps/projects-worker/component.yaml
+    - tests/config-worker/**
+    - tasks/**
+  doneWhen:
+    - identity-worker sets workers_dev false in stage and prod
+    - a test fails if any internal worker has a public workers.dev address in stage or prod
+    - the config-worker suite passes; projects-worker declares its identity-worker binding as a dependsOn edge
+    - after the deploy the identity worker's workers.dev URL no longer answers on stage and prod
+    - sign-in through the edge still works on stage
+  gates: []
