@@ -26,6 +26,7 @@ spec:
     # worker's first deploy can carry its full bindings. Peer edges stay
     # advisory: they are runtime calls, not deploy order. A pull request deploys
     # nothing, so nothing on one waits.
+    - component: identity-worker
     - component: membership-worker
     - component: policy-worker
       mode: enforced
